@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFT Minting Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #f1f5f9;
+            line-height: 1.6;
+        }
+        .hidden { display: none !important; }
+        .dashboard { display: block !important; }
+        
+        /* Login */
+        .login-container {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        }
+        .login-card {
+            background: #1e293b;
+            padding: 2rem;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 400px;
+            border: 1px solid #334155;
+        }
+        .login-card h1 { text-align: center; margin-bottom: 1.5rem; }
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; color: #cbd5e1; }
+        .form-group input {
+            width: 100%;
+            padding: 0.75rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            color: #f1f5f9;
+            font-size: 1rem;
+        }
+        .form-group input:focus { outline: none; border-color: #6366f1; }
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .btn-primary {
+            background: #6366f1;
+            color: white;
+            width: 100%;
+        }
+        .btn-primary:hover { background: #4f46e5; }
+        .error { color: #ef4444; margin-top: 1rem; text-align: center; font-size: 0.875rem; }
+        
+        /* Dashboard */
+        .dashboard-header {
+            background: #1e293b;
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .dashboard-header h1 { font-size: 1.5rem; }
+        .header-actions { display: flex; gap: 1rem; }
+        .btn-secondary { background: #334155; color: #f1f5f9; }
+        .btn-secondary:hover { background: #475569; }
+        .btn-outline { background: transparent; border: 1px solid #334155; color: #f1f5f9; }
+        .btn-outline:hover { background: #334155; }
+        
+        .dashboard-main { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+        
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: #1e293b;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+        }
+        .stat-card h3 { font-size: 0.875rem; color: #cbd5e1; margin-bottom: 0.5rem; }
+        .stat-value { font-size: 2rem; font-weight: 700; }
+        
+        /* Images Section */
+        .images-section {
+            background: #1e293b;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+        }
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .section-header h2 { font-size: 1.25rem; }
+        .filter-select {
+            padding: 0.5rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            color: #f1f5f9;
+        }
+        .images-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 1rem;
+        }
+        .image-card {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .image-preview {
+            width: 100%;
+            height: 200px;
+            background: #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .image-preview img { width: 100%; height: 100%; object-fit: cover; }
+        .image-info { padding: 1rem; }
+        .image-info h3 { margin-bottom: 0.5rem; }
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge-common { background: rgba(99, 102, 241, 0.2); color: #6366f1; }
+        .badge-rare { background: rgba(139, 92, 246, 0.2); color: #8b5cf6; }
+        .badge-soulbound { background: rgba(16, 185, 129, 0.2); color: #10b981; }
+        
+        /* Modal */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            padding: 2rem;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .modal-close {
+            background: none;
+            border: none;
+            color: #cbd5e1;
+            font-size: 1.5rem;
+            cursor: pointer;
+            width: 2rem;
+            height: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-close:hover { color: #f1f5f9; }
+        .form-actions {
+            display: flex;
+            gap: 1rem;
+            justify-content: flex-end;
+            margin-top: 1.5rem;
+        }
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 0.75rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            color: #f1f5f9;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+        .form-group textarea { resize: vertical; }
+        .loading { text-align: center; padding: 2rem; color: #cbd5e1; }
+        .empty { text-align: center; padding: 3rem; color: #cbd5e1; }
+    </style>
+</head>
+<body>
+    <!-- Login -->
+    <div id="loginScreen" class="login-container">
+        <div class="login-card">
+            <h1>NFT Minting Dashboard</h1>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>Username</label>
+                    <input type="text" id="username" value="admin" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" value="admin123" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Login</button>
+                <div id="loginError" class="error"></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="dashboard hidden">
+        <header class="dashboard-header">
+            <h1>NFT Minting Dashboard</h1>
+            <div class="header-actions">
+                <button class="btn btn-secondary" id="refreshBtn">Refresh</button>
+                <button class="btn btn-primary" id="addImageBtn">Add Image</button>
+                <button class="btn btn-primary" id="manualMintBtn">Manual Mint</button>
+                <button class="btn btn-outline" id="logoutBtn">Logout</button>
+            </div>
+        </header>
+
+        <main class="dashboard-main">
+            <!-- Stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Total Images</h3>
+                    <div class="stat-value" id="statTotal">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Common</h3>
+                    <div class="stat-value" id="statCommon">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Rare</h3>
+                    <div class="stat-value" id="statRare">0</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Soulbound</h3>
+                    <div class="stat-value" id="statSoulbound">0</div>
+                </div>
+            </div>
+
+            <!-- Images -->
+            <div class="images-section">
+                <div class="section-header">
+                    <h2>Image Bank</h2>
+                    <select class="filter-select" id="typeFilter">
+                        <option value="">All Types</option>
+                        <option value="common">Common</option>
+                        <option value="rare">Rare</option>
+                        <option value="soulbound">Soulbound</option>
+                    </select>
+                </div>
+                <div id="imagesGrid" class="images-grid">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add Image Modal -->
+    <div id="addImageModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add Image</h2>
+                <button class="modal-close" id="closeImageModal">&times;</button>
+            </div>
+            <form id="addImageForm">
+                <div class="form-group">
+                    <label>Image Name *</label>
+                    <input type="text" id="imgName" required>
+                </div>
+                <div class="form-group">
+                    <label>Image File *</label>
+                    <input type="file" id="imgFile" accept="image/*" required>
+                    <small style="color: #94a3b8; font-size: 0.875rem;">Accepted: JPEG, PNG, GIF, WebP (max 10MB)</small>
+                </div>
+                <div class="form-group">
+                    <label>NFT Type *</label>
+                    <select id="imgType" required>
+                        <option value="">Select</option>
+                        <option value="common">Common</option>
+                        <option value="rare">Rare</option>
+                        <option value="soulbound">Soulbound</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="imgDesc" rows="3"></textarea>
+                </div>
+                <div id="imgError" class="error"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline" id="cancelImageBtn">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Mint Modal -->
+    <div id="mintModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Manual Mint</h2>
+                <button class="modal-close" id="closeMintModal">&times;</button>
+            </div>
+            <form id="mintForm">
+                <div class="form-group">
+                    <label>Wallet Address *</label>
+                    <input type="text" id="mintWallet" required placeholder="0x...">
+                </div>
+                <div class="form-group">
+                    <label>NFT Type *</label>
+                    <select id="mintType" required>
+                        <option value="">Select</option>
+                        <option value="common">Common</option>
+                        <option value="rare">Rare</option>
+                        <option value="soulbound">Soulbound</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Image *</label>
+                    <select id="mintImage" required>
+                        <option value="">Select type first</option>
+                    </select>
+                </div>
+                <div id="mintError" class="error"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline" id="cancelMintBtn">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Mint</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let token = localStorage.getItem('dashboard_token');
+        const API = window.location.origin;
+
+        // Setup event listeners
+        function setupEventListeners() {
+            document.getElementById('refreshBtn')?.addEventListener('click', () => loadDashboard());
+            document.getElementById('addImageBtn')?.addEventListener('click', showAddImage);
+            document.getElementById('manualMintBtn')?.addEventListener('click', showMint);
+            document.getElementById('logoutBtn')?.addEventListener('click', logout);
+            document.getElementById('typeFilter')?.addEventListener('change', () => loadImages());
+            document.getElementById('addImageForm')?.addEventListener('submit', handleAddImage);
+            document.getElementById('cancelImageBtn')?.addEventListener('click', closeAddImage);
+            document.getElementById('closeImageModal')?.addEventListener('click', closeAddImage);
+            document.getElementById('mintForm')?.addEventListener('submit', handleMint);
+            document.getElementById('cancelMintBtn')?.addEventListener('click', closeMint);
+            document.getElementById('closeMintModal')?.addEventListener('click', closeMint);
+            document.getElementById('mintType')?.addEventListener('change', loadMintImages);
+        }
+
+        // Init
+        if (token) {
+            showDashboard();
+            loadDashboard();
+        }
+        setupEventListeners();
+
+        // Login
+        document.getElementById('loginForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const error = document.getElementById('loginError');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            error.textContent = '';
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Logging in...';
+
+            try {
+                const res = await fetch(`${API}/api/dashboard/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+                console.log('Login response:', res.status, data);
+                if (res.ok && data.token) {
+                    token = data.token;
+                    localStorage.setItem('dashboard_token', token);
+                    console.log('Login successful, token saved:', token.substring(0, 20) + '...');
+                    showDashboard();
+                    setTimeout(() => {
+                        console.log('Calling loadDashboard...');
+                        loadDashboard();
+                    }, 200);
+                } else {
+                    error.textContent = data.error || 'Login failed';
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Login';
+                }
+            } catch (err) {
+                console.error('Login error:', err);
+                error.textContent = 'Connection error: ' + err.message;
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Login';
+            }
+        };
+
+        function logout() {
+            token = null;
+            localStorage.removeItem('dashboard_token');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('dashboard').classList.add('hidden');
+        }
+
+        function showDashboard() {
+            console.log('Showing dashboard...');
+            const loginScreen = document.getElementById('loginScreen');
+            const dashboard = document.getElementById('dashboard');
+            if (loginScreen) {
+                loginScreen.classList.add('hidden');
+                loginScreen.style.display = 'none';
+            }
+            if (dashboard) {
+                dashboard.classList.remove('hidden');
+                dashboard.style.display = 'block';
+                console.log('Dashboard should be visible now');
+            } else {
+                console.error('Dashboard element not found!');
+            }
+        }
+
+        // API
+        async function apiCall(endpoint, options = {}) {
+            const headers = { 'Content-Type': 'application/json', ...options.headers };
+            if (token) headers['X-Auth-Token'] = token;
+            const res = await fetch(`${API}${endpoint}`, { ...options, headers });
+            if (res.status === 401) { logout(); throw new Error('Unauthorized'); }
+            if (!res.ok) {
+                const error = await res.json().catch(() => ({ error: 'Request failed' }));
+                throw new Error(error.error || error.message || 'Request failed');
+            }
+            return res.json();
+        }
+
+        // Load Dashboard
+        async function loadDashboard() {
+            console.log('Loading dashboard data...');
+            if (!token) {
+                console.error('No token available');
+                return;
+            }
+            try {
+                await Promise.all([loadStats(), loadImages()]);
+                console.log('Dashboard loaded successfully');
+            } catch (err) {
+                console.error('Dashboard load error:', err);
+                // Don't show alert, just log - dashboard should still be visible
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const data = await apiCall('/api/dashboard/stats');
+                document.getElementById('statTotal').textContent = data.totalImages || 0;
+                document.getElementById('statCommon').textContent = data.typeStats?.common || 0;
+                document.getElementById('statRare').textContent = data.typeStats?.rare || 0;
+                document.getElementById('statSoulbound').textContent = data.typeStats?.soulbound || 0;
+            } catch (err) {
+                console.error('Stats error:', err);
+                // Set defaults on error
+                document.getElementById('statTotal').textContent = '0';
+                document.getElementById('statCommon').textContent = '0';
+                document.getElementById('statRare').textContent = '0';
+                document.getElementById('statSoulbound').textContent = '0';
+            }
+        }
+
+        async function loadImages() {
+            const grid = document.getElementById('imagesGrid');
+            const type = document.getElementById('typeFilter')?.value || '';
+            grid.innerHTML = '<div class="loading">Loading...</div>';
+
+            try {
+                const endpoint = type ? `/api/dashboard/images?type=${type}` : '/api/dashboard/images';
+                const data = await apiCall(endpoint);
+
+                if (data.data && data.data.length > 0) {
+                    grid.innerHTML = data.data.map(img => `
+                        <div class="image-card">
+                            <div class="image-preview">
+                                <img src="${img.image_url}" alt="${img.image_name || 'NFT Image'}" onerror="this.style.display='none'">
+                            </div>
+                            <div class="image-info">
+                                <h3>${(img.image_name || 'Unnamed').substring(0, 30)}</h3>
+                                <span class="badge badge-${img.image_type || 'common'}">${img.image_type || 'common'}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    grid.innerHTML = '<div class="empty">No images. Click "Add Image" to get started.</div>';
+                }
+            } catch (err) {
+                console.error('Load images error:', err);
+                grid.innerHTML = `<div class="empty">Error loading images: ${err.message}</div>`;
+            }
+        }
+
+        // Add Image
+        function showAddImage() {
+            document.getElementById('addImageModal').classList.remove('hidden');
+            document.getElementById('addImageForm').reset();
+            document.getElementById('imgError').textContent = '';
+        }
+
+        function closeAddImage() {
+            document.getElementById('addImageModal').classList.add('hidden');
+        }
+
+        async function handleAddImage(e) {
+            e.preventDefault();
+            const error = document.getElementById('imgError');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            const fileInput = document.getElementById('imgFile');
+            error.textContent = '';
+            error.style.color = '#ef4444';
+
+            if (!fileInput.files || !fileInput.files[0]) {
+                error.textContent = 'Please select an image file';
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Adding...';
+
+            try {
+                // Create FormData for file upload
+                const formData = new FormData();
+                formData.append('image', fileInput.files[0]);
+                formData.append('image_name', document.getElementById('imgName').value);
+                formData.append('image_type', document.getElementById('imgType').value);
+                const desc = document.getElementById('imgDesc').value;
+                if (desc) formData.append('description', desc);
+
+                // Upload with FormData (don't set Content-Type, browser will set it with boundary)
+                const headers = {};
+                if (token) headers['X-Auth-Token'] = token;
+                
+                const res = await fetch(`${API}/api/dashboard/images`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: formData
+                });
+
+                if (res.status === 401) {
+                    logout();
+                    throw new Error('Unauthorized');
+                }
+
+                if (!res.ok) {
+                    const errorData = await res.json().catch(() => ({ error: 'Upload failed' }));
+                    throw new Error(errorData.message || errorData.error || 'Failed to add image');
+                }
+
+                const result = await res.json();
+                closeAddImage();
+                loadDashboard();
+                console.log('Image added successfully', result);
+            } catch (err) {
+                console.error('Add image error:', err);
+                const errorMsg = err.message || 'Failed to add image';
+                error.textContent = errorMsg;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Add';
+            }
+        }
+
+        // Mint
+        function showMint() {
+            document.getElementById('mintModal').classList.remove('hidden');
+            document.getElementById('mintForm').reset();
+            document.getElementById('mintImage').innerHTML = '<option value="">Select type first</option>';
+            document.getElementById('mintError').textContent = '';
+        }
+
+        function closeMint() {
+            document.getElementById('mintModal').classList.add('hidden');
+        }
+
+        async function loadMintImages() {
+            const type = document.getElementById('mintType').value;
+            const select = document.getElementById('mintImage');
+            select.innerHTML = '<option value="">Loading...</option>';
+            select.disabled = true;
+
+            try {
+                const data = await apiCall(`/api/dashboard/images?type=${type}`);
+                select.innerHTML = '<option value="">Select image</option>';
+                if (data.data && data.data.length > 0) {
+                    data.data.forEach(img => {
+                        const opt = document.createElement('option');
+                        opt.value = img.id;
+                        opt.textContent = img.image_name;
+                        select.appendChild(opt);
+                    });
+                } else {
+                    select.innerHTML = '<option value="">No images available</option>';
+                }
+            } catch (err) {
+                select.innerHTML = '<option value="">Error loading</option>';
+            } finally {
+                select.disabled = false;
+            }
+        }
+
+        async function handleMint(e) {
+            if (e) e.preventDefault();
+            const error = document.getElementById('mintError');
+            error.textContent = '';
+
+            try {
+                const result = await apiCall('/api/dashboard/mint', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        wallet_address: document.getElementById('mintWallet').value,
+                        nft_type: document.getElementById('mintType').value,
+                        image_id: document.getElementById('mintImage').value
+                    })
+                });
+                if (result.status === 'minting_started') {
+                    error.textContent = 'Minting started!';
+                    error.style.color = '#10b981';
+                    setTimeout(() => { closeMint(); loadDashboard(); }, 2000);
+                } else {
+                    error.textContent = result.error || 'Minting failed';
+                }
+            } catch (err) {
+                error.textContent = err.message || 'Minting error';
+            }
+        }
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,51 @@
+{
+  "name": "nft-minting-backend",
+  "version": "1.0.0",
+  "description": "NFT Minting Backend for BlockDAG Prize Draw Integration",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "migrate": "node src/database/migrate.js",
+    "test": "jest",
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.js",
+    "deploy:blockdag": "hardhat run scripts/deploy.js --network blockdag",
+    "deploy:testnet": "hardhat run scripts/deploy.js --network blockdagTestnet",
+    "deploy:awakening": "hardhat run scripts/deploy.js --network blockdagAwakening",
+    "verify": "hardhat run scripts/verify.js",
+    "interact": "node scripts/interact.js",
+    "import-images": "node scripts/import-images.js"
+  },
+  "keywords": [
+    "nft",
+    "blockchain",
+    "blockdag",
+    "minting"
+  ],
+  "author": "Joshua Sack",
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "hardhat": "^2.19.0",
+    "jest": "^29.7.0",
+    "nodemon": "^3.0.2"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "ethers": "^6.9.0",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.1.5",
+    "helmet": "^7.1.0",
+    "ipfs-http-client": "^60.0.1",
+    "joi": "^17.11.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "pg": "^8.11.3",
+    "socket.io": "^4.6.1",
+    "uuid": "^9.0.1"
+  }
+}
