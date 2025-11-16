@@ -5,6 +5,9 @@ import dotenv from 'dotenv';
 import { createServer } from 'http';
 import mintRoutes from './routes/mintRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import nftRoutes from './routes/nftRoutes.js';
+import apiKeyRoutes from './routes/apiKeyRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
 import { initializeWebSocket } from './websocket/socketHandler.js';
 import { generateDashboardToken } from './middleware/auth.js';
 import pool from './config/database.js';
@@ -28,17 +31,19 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-hashes'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-hashes'", "https://cdn.jsdelivr.net"],
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", "https://rpc.awakening.bdagscan.com"],
     },
   },
 }));
 app.use(cors({
   origin: process.env.CORS_ORIGIN || '*',
-  credentials: true
+  credentials: true,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Token', 'x-auth-token'],
+  exposedHeaders: ['X-Auth-Token', 'x-auth-token']
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -47,6 +52,14 @@ app.use(express.urlencoded({ extended: true }));
 app.use((req, res, next) => {
   req.io = io;
   next();
+});
+
+// Root endpoint - serve index page
+app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  res.sendFile(join(__dirname, '../public/index.html'));
 });
 
 // Health check endpoint
@@ -58,19 +71,59 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Favicon handler (prevent 404 errors)
+app.get('/favicon.ico', (req, res) => {
+  res.status(204).end();
+});
+
 // API Routes
 app.use('/api', mintRoutes);
+app.use('/api/nfts', nftRoutes);
+app.use('/api/order', orderRoutes);
+app.use('/api/dashboard/api-keys', apiKeyRoutes);
 
-// Dashboard route (must come before static files)
+// Auto-import NFTs page - no cache headers with ETag
+app.get('/auto-import-nfts', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  res.set('Last-Modified', new Date().toUTCString());
+  res.set('ETag', `"${Date.now()}"`);
+  res.sendFile(join(__dirname, '../public/auto-import-nfts.html'));
+});
+
+// Dashboard route (must come before static files) - no cache headers
 app.get('/dashboard', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
   res.sendFile(join(__dirname, '../public/dashboard/index.html'));
 });
 
-// Serve dashboard static files (CSS, JS, etc.)
-app.use('/dashboard', express.static(join(__dirname, '../public/dashboard')));
+// Serve dashboard static files (CSS, JS, etc.) - no cache for development
+app.use('/dashboard', express.static(join(__dirname, '../public/dashboard'), {
+  setHeaders: (res, path) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+  }
+}));
 
-// Serve uploaded images
-app.use('/images', express.static(join(__dirname, '../storage/images')));
+// Serve uploaded images - cache for 1 hour
+app.use('/images', express.static(join(__dirname, '../storage/images'), {
+  maxAge: '1h'
+}));
+
+// Serve auto-import page - no cache
+app.use('/auto-import-nfts', express.static(join(__dirname, '../public'), {
+  setHeaders: (res, path) => {
+    if (path.endsWith('.html')) {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+    }
+  }
+}));
 
 // Dashboard login endpoint (public)
 app.post('/api/dashboard/login', generateDashboardToken);

@@ -1,0 +1,202 @@
+import { Winner } from '../models/Winner.js';
+import { ImageBank } from '../models/ImageBank.js';
+import { getBlockchainService } from '../services/blockchain.js';
+import { getIPFSService } from '../services/ipfs.js';
+import { validateWalletAddress } from '../middleware/security.js';
+
+/**
+ * Order NFT endpoint - For external apps using API keys
+ * POST /api/order
+ */
+export async function orderNFT(req, res) {
+  try {
+    const { 
+      user_email, 
+      user_name, 
+      wallet_address, 
+      nft_type, 
+      image_id,
+      order_id, // Optional: external app's order ID
+      metadata // Optional: additional metadata
+    } = req.body;
+
+    // Validate required fields
+    if (!user_email || !wallet_address || !nft_type) {
+      return res.status(400).json({
+        error: 'Missing required fields',
+        required: ['user_email', 'wallet_address', 'nft_type'],
+        received: Object.keys(req.body)
+      });
+    }
+
+    // Validate wallet address
+    if (!validateWalletAddress(wallet_address)) {
+      return res.status(400).json({
+        error: 'Invalid wallet address format',
+        wallet_address
+      });
+    }
+
+    // Validate NFT type
+    if (!['common', 'rare', 'soulbound'].includes(nft_type)) {
+      return res.status(400).json({
+        error: 'Invalid nft_type',
+        valid_types: ['common', 'rare', 'soulbound'],
+        received: nft_type
+      });
+    }
+
+    // Get image from image bank
+    let imageBankItem;
+    if (image_id) {
+      imageBankItem = await ImageBank.findById(image_id);
+      if (!imageBankItem) {
+        return res.status(404).json({
+          error: 'Image not found',
+          image_id
+        });
+      }
+    } else {
+      // Get random image of the specified type
+      const images = await ImageBank.findByType(nft_type);
+      if (images.length === 0) {
+        return res.status(404).json({
+          error: `No images available for type: ${nft_type}`,
+          suggestion: 'Add images to the image bank first'
+        });
+      }
+      imageBankItem = images[Math.floor(Math.random() * images.length)];
+    }
+
+    // Create winner record
+    const winner = await Winner.create({
+      user_email,
+      user_name: user_name || user_email.split('@')[0],
+      wallet_address,
+      image_bank_id: imageBankItem.id,
+      nft_type
+    });
+
+    // Process minting asynchronously
+    const io = req.app.get('io');
+    processMintAsync(winner, imageBankItem, io).catch(err => {
+      console.error('Order processing error:', err);
+    });
+
+    // Return order confirmation
+    res.status(202).json({
+      success: true,
+      message: 'NFT order received and processing',
+      order: {
+        order_id: order_id || winner.id,
+        winner_id: winner.id,
+        user_email,
+        wallet_address,
+        nft_type,
+        image_id: imageBankItem.id,
+        image_name: imageBankItem.image_name,
+        status: 'pending',
+        estimated_time: '30-60 seconds'
+      },
+      status_endpoint: `/api/mint/status/${winner.id}`
+    });
+  } catch (error) {
+    console.error('Order NFT error:', error);
+    res.status(500).json({
+      error: 'Internal server error',
+      message: error.message
+    });
+  }
+}
+
+/**
+ * Process minting asynchronously (with database tracking)
+ */
+async function processMintAsync(winner, imageBankItem, io) {
+  try {
+    // Update status to minting
+    await Winner.update(winner.id, { status: 'minting' });
+
+    // Upload image to IPFS
+    const ipfsService = getIPFSService();
+    const imageUpload = await ipfsService.uploadImage(imageBankItem.image_url);
+
+    if (!imageUpload.success) {
+      throw new Error(`IPFS image upload failed: ${imageUpload.error}`);
+    }
+
+    // Create metadata
+    const metadata = {
+      name: imageBankItem.image_name || `NFT #${winner.id}`,
+      description: imageBankItem.description || `A ${winner.nft_type} NFT`,
+      image: imageUpload.ipfsUrl,
+      attributes: [
+        {
+          trait_type: 'Type',
+          value: winner.nft_type
+        },
+        {
+          trait_type: 'Image Name',
+          value: imageBankItem.image_name
+        }
+      ]
+    };
+
+    // Upload metadata to IPFS
+    const metadataUpload = await ipfsService.uploadMetadata(metadata);
+
+    if (!metadataUpload.success) {
+      throw new Error(`IPFS metadata upload failed: ${metadataUpload.error}`);
+    }
+
+    // Mint NFT via blockchain
+    const blockchainService = getBlockchainService();
+    const nftTypeMap = {
+      'common': 2,
+      'rare': 1,
+      'soulbound': 0
+    };
+
+    const mintResult = await blockchainService.mintNFT(
+      winner.wallet_address,
+      metadataUpload.ipfsUrl,
+      nftTypeMap[winner.nft_type]
+    );
+
+    if (mintResult.success) {
+      await Winner.update(winner.id, {
+        status: 'completed',
+        nft_id: mintResult.nftId,
+        transaction_hash: mintResult.transactionId,
+        ipfs_hash: metadataUpload.ipfsHash,
+        ipfs_metadata_url: metadataUpload.ipfsUrl,
+        blockdag_explorer_url: `${process.env.BLOCKDAG_EXPLORER_URL || 'https://awakening.bdagscan.com'}/token/${process.env.SMART_CONTRACT_ADDRESS}/${mintResult.nftId}`
+      });
+
+      // Emit WebSocket event
+      if (io) {
+        io.emit('mint_completed', {
+          winner_id: winner.id,
+          nft_id: mintResult.nftId,
+          transaction_hash: mintResult.transactionId
+        });
+      }
+    } else {
+      throw new Error(mintResult.error || 'Minting failed');
+    }
+  } catch (error) {
+    console.error('Mint processing error:', error);
+    await Winner.update(winner.id, {
+      status: 'failed',
+      error_message: error.message
+    });
+
+    if (io) {
+      io.emit('mint_failed', {
+        winner_id: winner.id,
+        error: error.message
+      });
+    }
+  }
+}
+

@@ -239,6 +239,7 @@
                 <button class="btn btn-secondary" id="refreshBtn">Refresh</button>
                 <button class="btn btn-primary" id="addImageBtn">Add Image</button>
                 <button class="btn btn-primary" id="manualMintBtn">Manual Mint</button>
+                <button class="btn btn-primary" id="apiKeysBtn">API Keys</button>
                 <button class="btn btn-outline" id="logoutBtn">Logout</button>
             </div>
         </header>
@@ -279,7 +280,78 @@
                     <div class="loading">Loading...</div>
                 </div>
             </div>
+
+            <!-- API Keys Section -->
+            <div id="apiKeysSection" class="images-section hidden">
+                <div class="section-header">
+                    <h2>API Keys</h2>
+                    <button class="btn btn-primary" id="createApiKeyBtn">Create API Key</button>
+                </div>
+                <div id="apiKeysList" class="images-grid">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
         </main>
+    </div>
+
+    <!-- Create API Key Modal -->
+    <div id="createApiKeyModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create API Key</h2>
+                <button class="modal-close" id="closeApiKeyModal">&times;</button>
+            </div>
+            <form id="createApiKeyForm">
+                <div class="form-group">
+                    <label>Key Name *</label>
+                    <input type="text" id="apiKeyName" placeholder="e.g., Production App" required>
+                </div>
+                <div class="form-group">
+                    <label>Rate Limit (per minute)</label>
+                    <input type="number" id="apiKeyRateLimit" value="60" min="1" max="1000">
+                </div>
+                <div class="form-group">
+                    <label>Allowed IPs (comma-separated, leave empty for all)</label>
+                    <input type="text" id="apiKeyIps" placeholder="192.168.1.1, 10.0.0.1">
+                </div>
+                <button type="submit" class="btn btn-primary">Create API Key</button>
+                <div id="apiKeyError" class="error"></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- API Key Details Modal -->
+    <div id="apiKeyDetailsModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>API Key Details</h2>
+                <button class="modal-close" id="closeApiKeyDetailsModal">&times;</button>
+            </div>
+            <div id="apiKeyDetailsContent">
+                <div class="form-group">
+                    <label>API Key</label>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <input type="text" id="displayApiKey" readonly style="flex: 1; background: #0f172a;">
+                        <button type="button" class="btn btn-secondary" id="copyApiKeyBtn">Copy</button>
+                    </div>
+                </div>
+                <div class="form-group" id="apiSecretGroup">
+                    <label>API Secret <span style="color: #f59e0b;">⚠️ Save this now - it won't be shown again!</span></label>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <input type="text" id="displayApiSecret" readonly style="flex: 1; background: #0f172a;">
+                        <button type="button" class="btn btn-secondary" id="copyApiSecretBtn">Copy</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Endpoint URL</label>
+                    <input type="text" id="displayEndpoint" value="POST http://localhost:3000/api/order" readonly style="background: #0f172a;">
+                </div>
+                <div class="form-group">
+                    <label>Example Request</label>
+                    <textarea id="displayExample" readonly rows="10" style="background: #0f172a; font-family: monospace; font-size: 0.875rem;"></textarea>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Add Image Modal -->
@@ -360,12 +432,15 @@
     <script>
         let token = localStorage.getItem('dashboard_token');
         const API = window.location.origin;
+        // Make token available globally
+        window.dashboardToken = token;
 
         // Setup event listeners
         function setupEventListeners() {
             document.getElementById('refreshBtn')?.addEventListener('click', () => loadDashboard());
             document.getElementById('addImageBtn')?.addEventListener('click', showAddImage);
             document.getElementById('manualMintBtn')?.addEventListener('click', showMint);
+            document.getElementById('apiKeysBtn')?.addEventListener('click', showApiKeys);
             document.getElementById('logoutBtn')?.addEventListener('click', logout);
             document.getElementById('typeFilter')?.addEventListener('change', () => loadImages());
             document.getElementById('addImageForm')?.addEventListener('submit', handleAddImage);
@@ -375,6 +450,14 @@
             document.getElementById('cancelMintBtn')?.addEventListener('click', closeMint);
             document.getElementById('closeMintModal')?.addEventListener('click', closeMint);
             document.getElementById('mintType')?.addEventListener('change', loadMintImages);
+            
+            // API Key listeners
+            document.getElementById('createApiKeyBtn')?.addEventListener('click', showCreateApiKey);
+            document.getElementById('createApiKeyForm')?.addEventListener('submit', handleCreateApiKey);
+            document.getElementById('closeApiKeyModal')?.addEventListener('click', closeCreateApiKey);
+            document.getElementById('closeApiKeyDetailsModal')?.addEventListener('click', closeApiKeyDetails);
+            document.getElementById('copyApiKeyBtn')?.addEventListener('click', () => copyToClipboard('displayApiKey'));
+            document.getElementById('copyApiSecretBtn')?.addEventListener('click', () => copyToClipboard('displayApiSecret'));
         }
 
         // Init
@@ -408,6 +491,8 @@
                     token = data.token;
                     localStorage.setItem('dashboard_token', token);
                     console.log('Login successful, token saved:', token.substring(0, 20) + '...');
+                    // Update global token variable
+                    window.dashboardToken = token;
                     showDashboard();
                     setTimeout(() => {
                         console.log('Calling loadDashboard...');
@@ -428,6 +513,7 @@
 
         function logout() {
             token = null;
+            window.dashboardToken = null;
             localStorage.removeItem('dashboard_token');
             document.getElementById('loginScreen').classList.remove('hidden');
             document.getElementById('dashboard').classList.add('hidden');
@@ -452,8 +538,20 @@
 
         // API
         async function apiCall(endpoint, options = {}) {
+            // Always get fresh token from localStorage
+            const currentToken = localStorage.getItem('dashboard_token') || token || window.dashboardToken;
+            if (!currentToken) {
+                logout();
+                throw new Error('Not authenticated');
+            }
+            
             const headers = { 'Content-Type': 'application/json', ...options.headers };
-            if (token) headers['X-Auth-Token'] = token;
+            headers['X-Auth-Token'] = currentToken;
+            
+            // Update global token variable
+            token = currentToken;
+            window.dashboardToken = currentToken;
+            
             const res = await fetch(`${API}${endpoint}`, { ...options, headers });
             if (res.status === 401) { logout(); throw new Error('Unauthorized'); }
             if (!res.ok) {
@@ -550,6 +648,17 @@
                 return;
             }
 
+            // Refresh token from localStorage before making request
+            const currentToken = localStorage.getItem('dashboard_token') || token || window.dashboardToken;
+            if (!currentToken) {
+                error.textContent = 'Not authenticated. Please login again.';
+                logout();
+                return;
+            }
+            // Update global token variable
+            token = currentToken;
+            window.dashboardToken = currentToken;
+
             submitBtn.disabled = true;
             submitBtn.textContent = 'Adding...';
 
@@ -563,8 +672,11 @@
                 if (desc) formData.append('description', desc);
 
                 // Upload with FormData (don't set Content-Type, browser will set it with boundary)
-                const headers = {};
-                if (token) headers['X-Auth-Token'] = token;
+                const headers = {
+                    'X-Auth-Token': currentToken
+                };
+                
+                console.log('Sending image upload request with token:', currentToken.substring(0, 20) + '...');
                 
                 const res = await fetch(`${API}/api/dashboard/images`, {
                     method: 'POST',
@@ -658,6 +770,179 @@
             } catch (err) {
                 error.textContent = err.message || 'Minting error';
             }
+        }
+
+        // API Key Management
+        function showApiKeys() {
+            document.querySelector('.images-section').classList.add('hidden');
+            document.getElementById('apiKeysSection').classList.remove('hidden');
+            loadApiKeys();
+        }
+
+        async function loadApiKeys() {
+            const container = document.getElementById('apiKeysList');
+            container.innerHTML = '<div class="loading">Loading...</div>';
+
+            try {
+                const data = await apiCall('/api/dashboard/api-keys');
+                if (data.apiKeys && data.apiKeys.length > 0) {
+                    container.innerHTML = data.apiKeys.map(key => `
+                        <div class="image-card">
+                            <div class="image-info">
+                                <h3>${key.key_name}</h3>
+                                <p style="color: #94a3b8; font-size: 0.875rem; margin: 0.5rem 0;">
+                                    <code style="background: #0f172a; padding: 0.25rem 0.5rem; border-radius: 4px;">${key.api_key}</code>
+                                </p>
+                                <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                                    <span style="background: ${key.is_active ? '#10b981' : '#ef4444'}; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;">
+                                        ${key.is_active ? 'Active' : 'Inactive'}
+                                    </span>
+                                    <span style="background: #334155; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;">
+                                        ${key.usage_count || 0} uses
+                                    </span>
+                                    <span style="background: #334155; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;">
+                                        ${key.rate_limit_per_minute}/min
+                                    </span>
+                                </div>
+                                ${key.last_used_at ? `<p style="color: #64748b; font-size: 0.75rem; margin-top: 0.5rem;">Last used: ${new Date(key.last_used_at).toLocaleString()}</p>` : ''}
+                                <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+                                    <button class="btn btn-secondary" onclick="toggleApiKey('${key.id}', ${!key.is_active})" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                                        ${key.is_active ? 'Deactivate' : 'Activate'}
+                                    </button>
+                                    <button class="btn btn-outline" onclick="deleteApiKey('${key.id}')" style="font-size: 0.875rem; padding: 0.5rem 1rem; color: #ef4444;">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<div class="empty">No API keys yet. Create one to get started!</div>';
+                }
+            } catch (err) {
+                container.innerHTML = `<div class="error">Error loading API keys: ${err.message}</div>`;
+            }
+        }
+
+        function showCreateApiKey() {
+            document.getElementById('createApiKeyModal').classList.remove('hidden');
+            document.getElementById('apiKeyError').textContent = '';
+            document.getElementById('createApiKeyForm').reset();
+            document.getElementById('apiKeyRateLimit').value = 60;
+        }
+
+        function closeCreateApiKey() {
+            document.getElementById('createApiKeyModal').classList.add('hidden');
+        }
+
+        async function handleCreateApiKey(e) {
+            e.preventDefault();
+            const error = document.getElementById('apiKeyError');
+            error.textContent = '';
+
+            const keyName = document.getElementById('apiKeyName').value;
+            const rateLimit = parseInt(document.getElementById('apiKeyRateLimit').value) || 60;
+            const ipsInput = document.getElementById('apiKeyIps').value.trim();
+            const allowedIps = ipsInput ? ipsInput.split(',').map(ip => ip.trim()).filter(ip => ip) : null;
+
+            try {
+                const result = await apiCall('/api/dashboard/api-keys', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        keyName,
+                        rateLimitPerMinute: rateLimit,
+                        allowedIps
+                    })
+                });
+
+                if (result.apiKey) {
+                    closeCreateApiKey();
+                    showApiKeyDetails(result.apiKey);
+                    loadApiKeys();
+                } else {
+                    error.textContent = result.error || 'Failed to create API key';
+                }
+            } catch (err) {
+                error.textContent = err.message || 'Error creating API key';
+            }
+        }
+
+        function showApiKeyDetails(apiKeyData) {
+            document.getElementById('displayApiKey').value = apiKeyData.apiKey;
+            document.getElementById('displayApiSecret').value = apiKeyData.apiSecret || '';
+            document.getElementById('displayEndpoint').value = `${API}/api/order`;
+            
+            const example = {
+                user_email: 'user@example.com',
+                user_name: 'John Doe',
+                wallet_address: '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb',
+                nft_type: 'rare',
+                image_id: null,
+                order_id: 'order-123'
+            };
+
+            const exampleCode = `curl -X POST ${API}/api/order \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: ${apiKeyData.apiKey}" \\
+  -H "X-API-Secret: ${apiKeyData.apiSecret || 'YOUR_SECRET'}" \\
+  -d '${JSON.stringify(example, null, 2)}'`;
+
+            document.getElementById('displayExample').value = exampleCode;
+            
+            if (!apiKeyData.apiSecret) {
+                document.getElementById('apiSecretGroup').style.display = 'none';
+            } else {
+                document.getElementById('apiSecretGroup').style.display = 'block';
+            }
+
+            document.getElementById('apiKeyDetailsModal').classList.remove('hidden');
+        }
+
+        function closeApiKeyDetails() {
+            document.getElementById('apiKeyDetailsModal').classList.add('hidden');
+        }
+
+        async function toggleApiKey(id, activate) {
+            try {
+                await apiCall(`/api/dashboard/api-keys/${id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ is_active: activate })
+                });
+                loadApiKeys();
+            } catch (err) {
+                alert('Error updating API key: ' + err.message);
+            }
+        }
+
+        async function deleteApiKey(id) {
+            if (!confirm('Are you sure you want to delete this API key? This action cannot be undone.')) {
+                return;
+            }
+
+            try {
+                await apiCall(`/api/dashboard/api-keys/${id}`, {
+                    method: 'DELETE'
+                });
+                loadApiKeys();
+            } catch (err) {
+                alert('Error deleting API key: ' + err.message);
+            }
+        }
+
+        function copyToClipboard(elementId) {
+            const element = document.getElementById(elementId);
+            element.select();
+            element.setSelectionRange(0, 99999); // For mobile devices
+            document.execCommand('copy');
+            
+            const btn = elementId === 'displayApiKey' ? document.getElementById('copyApiKeyBtn') : document.getElementById('copyApiSecretBtn');
+            const originalText = btn.textContent;
+            btn.textContent = 'Copied!';
+            btn.style.background = '#10b981';
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.style.background = '';
+            }, 2000);
         }
     </script>
 </body>

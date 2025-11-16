@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Auto-Import NFTs to MetaMask</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        .wallet-input {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 10px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .nft-list {
+            margin-top: 20px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .nft-item {
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .nft-info {
+            flex: 1;
+        }
+        .nft-id {
+            font-weight: 600;
+            color: #333;
+        }
+        .nft-type {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+        .nft-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        .nft-status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .nft-status.pending {
+            background: #fff3cd;
+            color: #856404;
+        }
+        .contract-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 12px;
+            color: #666;
+        }
+        .contract-info strong {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Auto-Import NFTs</h1>
+        <p class="subtitle">Automatically add your NFTs to MetaMask wallet</p>
+        
+        <div class="contract-info">
+            <strong>Contract:</strong> <span id="contractAddress">0x76dA037e53504092b27EF76a919b34a20CbF48d3</span><br>
+            <strong>Network:</strong> BlockDAG Awakening Testnet (Chain ID: 1043)
+        </div>
+
+        <div class="wallet-input">
+            <label for="walletAddress">Wallet Address:</label>
+            <input type="text" id="walletAddress" placeholder="0x..." value="0x0d9e617dc1c22eade1a6b7326945a0a93c9968ea">
+        </div>
+
+        <button id="fetchNFTs">1. Fetch My NFTs</button>
+        <button id="importAll" disabled>2. Import All to MetaMask</button>
+
+        <div id="status" class="status"></div>
+        <div id="nftList" class="nft-list"></div>
+    </div>
+
+    <!-- Cache bust: v3-20241114 -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.9.0/dist/ethers.umd.min.js?v=3" onerror="console.error('Failed to load ethers.js'); alert('Failed to load ethers.js library. Please check your internet connection and refresh the page.');"></script>
+    <script>
+        // Wait for ethers to load - check immediately
+        if (typeof ethers === 'undefined') {
+            console.error('Ethers.js failed to load. Please check your internet connection.');
+            document.addEventListener('DOMContentLoaded', function() {
+                const statusDiv = document.getElementById('status');
+                if (statusDiv) {
+                    statusDiv.textContent = 'ERROR: Ethers.js library failed to load. Please do a hard refresh (Ctrl+Shift+R or Cmd+Shift+R)';
+                    statusDiv.className = 'status error';
+                    statusDiv.style.display = 'block';
+                }
+            });
+        }
+
+        const CONTRACT_ADDRESS = '0x76dA037e53504092b27EF76a919b34a20CbF48d3';
+        const RPC_URL = 'https://rpc.awakening.bdagscan.com';
+        const CHAIN_ID = 1043;
+
+        // ERC721 ABI (minimal)
+        const ERC721_ABI = [
+            "function balanceOf(address owner) view returns (uint256)",
+            "function ownerOf(uint256 tokenId) view returns (address)",
+            "function tokenURI(uint256 tokenId) view returns (string)",
+            "function totalSupply() view returns (uint256)"
+        ];
+
+        let nfts = [];
+        let provider = null;
+
+        // Initialize provider
+        async function initProvider() {
+            if (typeof window.ethereum !== 'undefined') {
+                provider = new ethers.BrowserProvider(window.ethereum);
+                try {
+                    await window.ethereum.request({ method: 'eth_requestAccounts' });
+                } catch (error) {
+                    showStatus('Please connect MetaMask first', 'error');
+                }
+            } else {
+                // Use public RPC
+                provider = new ethers.JsonRpcProvider(RPC_URL);
+            }
+        }
+
+        async function fetchNFTs() {
+            // Check if ethers is loaded
+            if (typeof ethers === 'undefined') {
+                showStatus('Ethers.js library failed to load. Please refresh the page.', 'error');
+                return;
+            }
+
+            const walletAddress = document.getElementById('walletAddress').value.trim();
+            if (!walletAddress || !ethers.isAddress(walletAddress)) {
+                showStatus('Please enter a valid wallet address', 'error');
+                return;
+            }
+
+            showStatus('Fetching NFTs...', 'info');
+            document.getElementById('fetchNFTs').disabled = true;
+
+            try {
+                // Use API endpoint for faster fetching
+                const response = await fetch(`/api/nfts/${walletAddress}`);
+                if (!response.ok) {
+                    throw new Error('Failed to fetch NFTs from API');
+                }
+                
+                const data = await response.json();
+                nfts = data.nfts || [];
+
+                if (nfts.length === 0) {
+                    showStatus('No NFTs found for this wallet address', 'info');
+                    document.getElementById('nftList').innerHTML = '';
+                } else {
+                    showStatus(`Found ${nfts.length} NFT(s)!`, 'success');
+                    displayNFTs();
+                    document.getElementById('importAll').disabled = false;
+                }
+            } catch (error) {
+                showStatus(`Error: ${error.message}`, 'error');
+                console.error(error);
+            } finally {
+                document.getElementById('fetchNFTs').disabled = false;
+            }
+        }
+
+        function displayNFTs() {
+            const list = document.getElementById('nftList');
+            list.innerHTML = nfts.map(nft => `
+                <div class="nft-item">
+                    <div class="nft-info">
+                        <div class="nft-id">Token ID: ${nft.tokenId}</div>
+                        <div class="nft-type">${nft.type || 'BlockDAG Prize NFT'}</div>
+                    </div>
+                    <div class="nft-status pending" id="status-${nft.tokenId}">Pending</div>
+                </div>
+            `).join('');
+        }
+
+        async function importAllNFTs() {
+            if (!window.ethereum) {
+                showStatus('MetaMask is not installed. Please install MetaMask first.', 'error');
+                return;
+            }
+
+            showStatus('Importing NFTs to MetaMask...', 'info');
+            document.getElementById('importAll').disabled = true;
+
+            let successCount = 0;
+            let failCount = 0;
+
+            for (const nft of nfts) {
+                try {
+                    // Request to add NFT to MetaMask
+                    await window.ethereum.request({
+                        method: 'wallet_watchAsset',
+                        params: {
+                            type: 'ERC721',
+                            options: {
+                                address: CONTRACT_ADDRESS,
+                                tokenId: nft.tokenId,
+                            },
+                        },
+                    });
+                    
+                    document.getElementById(`status-${nft.tokenId}`).textContent = 'Imported';
+                    document.getElementById(`status-${nft.tokenId}`).className = 'nft-status success';
+                    successCount++;
+                    
+                    // Small delay between imports
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                } catch (error) {
+                    document.getElementById(`status-${nft.tokenId}`).textContent = 'Failed';
+                    failCount++;
+                    console.error(`Failed to import token ${nft.tokenId}:`, error);
+                }
+            }
+
+            if (successCount > 0) {
+                showStatus(`Successfully imported ${successCount} NFT(s) to MetaMask!`, 'success');
+            }
+            if (failCount > 0) {
+                showStatus(`Failed to import ${failCount} NFT(s). Check console for details.`, 'error');
+            }
+        }
+
+        function showStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${type}`;
+            status.style.display = 'block';
+        }
+
+        // Event listeners
+        document.getElementById('fetchNFTs').addEventListener('click', fetchNFTs);
+        document.getElementById('importAll').addEventListener('click', importAllNFTs);
+
+        // Initialize when page loads
+        window.addEventListener('DOMContentLoaded', () => {
+            if (typeof ethers !== 'undefined') {
+                initProvider();
+            } else {
+                showStatus('Ethers.js library failed to load. Please refresh the page.', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
+

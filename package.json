@@ -14,7 +14,7 @@
     "deploy:blockdag": "hardhat run scripts/deploy.cjs --network blockdag",
     "deploy:testnet": "hardhat run scripts/deploy.cjs --network blockdagTestnet",
     "deploy:awakening": "hardhat run scripts/deploy.cjs --network blockdagAwakening",
-    "verify": "hardhat run scripts/verify.js",
+    "verify": "hardhat run scripts/verify.cjs",
     "interact": "node scripts/interact.js",
     "import-images": "node scripts/import-images.js"
   },

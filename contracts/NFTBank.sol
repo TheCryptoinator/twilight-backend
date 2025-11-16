@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
+import "@openzeppelin/contracts/token/ERC721/extensions/ERC721Enumerable.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
@@ -11,7 +12,7 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
  * @dev NFT Minting Contract for BlockDAG Prize Draw Integration
  * Supports three NFT types: Soulbound (non-transferable), Rare, and Common
  */
-contract NFTBank is ERC721, ERC721URIStorage, Ownable, ReentrancyGuard {
+contract NFTBank is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, ReentrancyGuard {
     // NFT Type Enum
     enum NFTType {
         Soulbound,  // 0 - Non-transferable
@@ -160,26 +161,6 @@ contract NFTBank is ERC721, ERC721URIStorage, Ownable, ReentrancyGuard {
     }
 
     /**
-     * @dev Override transfer functions to prevent soulbound NFT transfers
-     */
-    function _update(
-        address to,
-        uint256 tokenId,
-        address auth
-    ) internal override returns (address) {
-        // Check if token is soulbound
-        if (_tokenTypes[tokenId] == NFTType.Soulbound) {
-            // Only allow minting (from zero address) or burning (to zero address)
-            require(
-                auth == address(0) || to == address(0),
-                "NFTBank: Soulbound NFTs cannot be transferred"
-            );
-        }
-
-        return super._update(to, tokenId, auth);
-    }
-
-    /**
      * @dev Get NFT type for a token
      * @param tokenId Token ID
      * @return NFT type (0 = Soulbound, 1 = Rare, 2 = Common)
@@ -199,23 +180,11 @@ contract NFTBank is ERC721, ERC721URIStorage, Ownable, ReentrancyGuard {
     }
 
     /**
-     * @dev Get total supply of all NFTs
+     * @dev Get total supply of all NFTs (from ERC721Enumerable)
      * @return Total number of minted tokens
      */
-    function totalSupply() public view returns (uint256) {
-        return _tokenIdCounter - 1;
-    }
-
-    /**
-     * @dev Get token ID by owner and index (for enumeration)
-     * @param owner Token owner
-     * @param index Index in owner's token list
-     * @return Token ID
-     */
-    function getTokenId(address owner, uint256 index) public view returns (uint256) {
-        // This is a simplified version - in production, use ERC721Enumerable
-        // For now, this would require additional storage
-        revert("NFTBank: Use tokenOfOwnerByIndex from ERC721Enumerable");
+    function totalSupply() public view override(ERC721Enumerable) returns (uint256) {
+        return super.totalSupply();
     }
 
     /**
@@ -237,6 +206,33 @@ contract NFTBank is ERC721, ERC721URIStorage, Ownable, ReentrancyGuard {
     }
 
     /**
+     * @dev Override _update to support enumeration and prevent soulbound transfers
+     */
+    function _update(
+        address to,
+        uint256 tokenId,
+        address auth
+    ) internal override(ERC721, ERC721Enumerable) returns (address) {
+        // Check if token is soulbound
+        if (_tokenTypes[tokenId] == NFTType.Soulbound) {
+            // Only allow minting (from zero address) or burning (to zero address)
+            require(
+                auth == address(0) || to == address(0),
+                "NFTBank: Soulbound NFTs cannot be transferred"
+            );
+        }
+
+        return super._update(to, tokenId, auth);
+    }
+
+    /**
+     * @dev Override _increaseBalance to support enumeration
+     */
+    function _increaseBalance(address account, uint128 value) internal override(ERC721, ERC721Enumerable) {
+        super._increaseBalance(account, value);
+    }
+
+    /**
      * @dev Override tokenURI to use ERC721URIStorage
      */
     function tokenURI(uint256 tokenId)
@@ -249,12 +245,12 @@ contract NFTBank is ERC721, ERC721URIStorage, Ownable, ReentrancyGuard {
     }
 
     /**
-     * @dev Override supportsInterface
+     * @dev Override supportsInterface to include ERC721Enumerable
      */
     function supportsInterface(bytes4 interfaceId)
         public
         view
-        override(ERC721, ERC721URIStorage)
+        override(ERC721, ERC721URIStorage, ERC721Enumerable)
         returns (bool)
     {
         return super.supportsInterface(interfaceId);
