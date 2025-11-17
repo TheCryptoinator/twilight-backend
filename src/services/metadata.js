@@ -1,3 +1,5 @@
+import { logger } from '../utils/logger.js';
+
 /**
  * Metadata Service
  * Handles NFT metadata creation and storage
@@ -46,7 +48,7 @@ export class MetadataService {
     const metadataURL = this.generateMetadataURL(nftId, {});
     
     // TODO: Implement actual storage (IPFS, AWS S3, etc.)
-    console.log(`Metadata for NFT ${nftId} should be stored at: ${metadataURL}`);
+    logger.info('Metadata storage placeholder', { nftId, metadataURL });
     
     return metadataURL;
   }

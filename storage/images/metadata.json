@@ -53,5 +53,16 @@
     "image_url": "/images/common/nft-card-shirt-cut.png",
     "created_at": "2025-11-14T09:38:18.552Z",
     "updated_at": "2025-11-14T09:38:18.552Z"
+  },
+  {
+    "id": "bf061823-7cfb-41a6-a8e0-c064fe6ab210",
+    "image_name": "t",
+    "image_type": "soulbound",
+    "description": "n",
+    "metadata": null,
+    "filename": "DSC08176-1763377586882-851139510.jpg",
+    "image_url": "/images/soulbound/DSC08176-1763377586882-851139510.jpg",
+    "created_at": "2025-11-17T11:06:26.895Z",
+    "updated_at": "2025-11-17T11:06:26.895Z"
   }
 ]

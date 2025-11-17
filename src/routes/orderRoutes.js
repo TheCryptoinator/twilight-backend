@@ -2,6 +2,7 @@ import express from 'express';
 import { orderNFT } from '../controllers/orderController.js';
 import { authenticateApiKey } from '../middleware/apiKeyAuth.js';
 import { mintRateLimiter } from '../middleware/rateLimiter.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
 
 const router = express.Router();
 
@@ -10,10 +11,10 @@ const router = express.Router();
  * Order NFT endpoint for external apps (requires API key)
  */
 router.post('/', 
+  express.json({ limit: '10mb' }),
   authenticateApiKey, 
   mintRateLimiter, 
-  express.json({ limit: '10mb' }), 
-  orderNFT
+  asyncHandler(orderNFT)
 );
 
 export default router;

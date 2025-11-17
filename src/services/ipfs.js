@@ -1,5 +1,7 @@
 import { create } from 'ipfs-http-client';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
+import { retryWithBackoff } from '../utils/retry.js';
 
 dotenv.config();
 
@@ -72,14 +74,19 @@ export class IPFSService {
         imageBuffer = Buffer.from(await response.arrayBuffer());
       }
       
-      // Add to IPFS
-      const result = await this.ipfs.add(imageBuffer, {
-        pin: true,
-        cidVersion: 1
-      });
+      // Add to IPFS with retry logic
+      const result = await retryWithBackoff(
+        () => this.ipfs.add(imageBuffer, {
+          pin: true,
+          cidVersion: 1
+        }),
+        'IPFS image upload'
+      );
 
       const ipfsHash = result.cid.toString();
       const ipfsUrl = `${this.gatewayUrl}${ipfsHash}`;
+
+      logger.info('Image uploaded to IPFS', { ipfsHash, ipfsUrl });
 
       return {
         success: true,
@@ -87,7 +94,7 @@ export class IPFSService {
         ipfsUrl
       };
     } catch (error) {
-      console.error('IPFS image upload error:', error);
+      logger.error('IPFS image upload error', error);
       return {
         success: false,
         error: error.message
@@ -103,14 +110,19 @@ export class IPFSService {
       const metadataJson = JSON.stringify(metadata);
       const metadataBuffer = Buffer.from(metadataJson);
 
-      // Add to IPFS
-      const result = await this.ipfs.add(metadataBuffer, {
-        pin: true,
-        cidVersion: 1
-      });
+      // Add to IPFS with retry logic
+      const result = await retryWithBackoff(
+        () => this.ipfs.add(metadataBuffer, {
+          pin: true,
+          cidVersion: 1
+        }),
+        'IPFS metadata upload'
+      );
 
       const ipfsHash = result.cid.toString();
       const ipfsUrl = `${this.gatewayUrl}${ipfsHash}`;
+
+      logger.info('Metadata uploaded to IPFS', { ipfsHash, ipfsUrl });
 
       return {
         success: true,
@@ -118,7 +130,7 @@ export class IPFSService {
         ipfsUrl
       };
     } catch (error) {
-      console.error('IPFS metadata upload error:', error);
+      logger.error('IPFS metadata upload error', error);
       return {
         success: false,
         error: error.message
@@ -151,6 +163,71 @@ export class IPFSService {
    */
   getIPFSUrl(ipfsHash) {
     return `${this.gatewayUrl}${ipfsHash}`;
+  }
+
+  /**
+   * Upload structured JSON data to IPFS
+   * Useful for storing configuration, metadata indexes, etc.
+   */
+  async uploadJSON(data) {
+    try {
+      const jsonString = JSON.stringify(data);
+      const jsonBuffer = Buffer.from(jsonString);
+
+      // Add to IPFS with retry logic
+      const result = await retryWithBackoff(
+        () => this.ipfs.add(jsonBuffer, {
+          pin: true,
+          cidVersion: 1
+        }),
+        'IPFS JSON upload'
+      );
+
+      const ipfsHash = result.cid.toString();
+      const ipfsUrl = `${this.gatewayUrl}${ipfsHash}`;
+
+      logger.info('JSON data uploaded to IPFS', { ipfsHash, ipfsUrl });
+
+      return {
+        success: true,
+        ipfsHash,
+        ipfsUrl
+      };
+    } catch (error) {
+      logger.error('IPFS JSON upload error', error);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * Retrieve JSON data from IPFS
+   * Fetches and parses JSON from IPFS hash
+   */
+  async getJSON(ipfsHash) {
+    try {
+      // Use IPFS gateway to fetch the content
+      const url = `${this.gatewayUrl}${ipfsHash}`;
+      const response = await fetch(url);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch from IPFS: ${response.statusText}`);
+      }
+
+      const jsonData = await response.json();
+      return {
+        success: true,
+        data: jsonData
+      };
+    } catch (error) {
+      logger.error('IPFS JSON retrieval error', error);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
   }
 }
 

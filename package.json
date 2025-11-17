@@ -8,7 +8,9 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "migrate": "node src/database/migrate.js",
-    "test": "jest",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "compile": "hardhat compile",
     "deploy": "hardhat run scripts/deploy.cjs",
     "deploy:blockdag": "hardhat run scripts/deploy.cjs --network blockdag",
@@ -27,11 +29,13 @@
   "author": "Joshua Sack",
   "license": "MIT",
   "devDependencies": {
+    "@jest/globals": "^29.7.0",
     "@nomicfoundation/hardhat-toolbox": "^4.0.0",
     "form-data": "^4.0.4",
     "hardhat": "^2.19.0",
     "jest": "^29.7.0",
-    "nodemon": "^3.0.2"
+    "nodemon": "^3.0.2",
+    "supertest": "^6.3.3"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.0.0",

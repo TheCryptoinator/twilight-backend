@@ -237,6 +237,7 @@
             <h1>NFT Minting Dashboard</h1>
             <div class="header-actions">
                 <button class="btn btn-secondary" id="refreshBtn">Refresh</button>
+                <button class="btn btn-primary" id="importNFTsBtn">Import My NFTs</button>
                 <button class="btn btn-primary" id="addImageBtn">Add Image</button>
                 <button class="btn btn-primary" id="manualMintBtn">Manual Mint</button>
                 <button class="btn btn-primary" id="apiKeysBtn">API Keys</button>
@@ -317,6 +318,49 @@
                 <button type="submit" class="btn btn-primary">Create API Key</button>
                 <div id="apiKeyError" class="error"></div>
             </form>
+        </div>
+    </div>
+
+    <!-- Import NFTs Modal -->
+    <div id="importNFTsModal" class="modal hidden">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h2>Import NFTs from MetaMask</h2>
+                <button class="modal-close" id="closeImportNFTsModal">&times;</button>
+            </div>
+            <div style="padding: 1.5rem;">
+                <div id="importNFTsStatus" class="status info" style="display: none; margin-bottom: 1rem;"></div>
+                
+                <div id="importNFTsConnectStep">
+                    <p style="margin-bottom: 1rem; color: #cbd5e1;">Connect your MetaMask wallet to import your NFTs.</p>
+                    <button class="btn btn-primary" id="connectMetaMaskBtn" style="width: 100%;">
+                        🔗 Connect MetaMask
+                    </button>
+                    <div id="connectedWallet" style="margin-top: 1rem; padding: 1rem; background: #0f172a; border-radius: 8px; display: none;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <div style="font-size: 0.875rem; color: #cbd5e1;">Connected Wallet</div>
+                                <div id="walletAddressDisplay" style="font-family: monospace; font-size: 0.875rem; color: #f1f5f9; margin-top: 0.25rem;"></div>
+                            </div>
+                            <button class="btn btn-outline" id="disconnectWalletBtn" style="padding: 0.5rem 1rem; font-size: 0.875rem;">Disconnect</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="importNFTsFetchStep" style="display: none; margin-top: 1.5rem;">
+                    <button class="btn btn-primary" id="fetchMyNFTsBtn" style="width: 100%;">
+                        📥 Fetch My NFTs
+                    </button>
+                </div>
+
+                <div id="importNFTsList" style="margin-top: 1.5rem; max-height: 400px; overflow-y: auto; display: none;">
+                    <h3 style="margin-bottom: 1rem; font-size: 1rem;">Your NFTs</h3>
+                    <div id="nftsListContainer"></div>
+                    <button class="btn btn-primary" id="importAllNFTsBtn" style="width: 100%; margin-top: 1rem;">
+                        ➕ Import All to MetaMask
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -429,15 +473,33 @@
         </div>
     </div>
 
+    <!-- Load ethers.js for MetaMask integration -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.9.0/dist/ethers.umd.min.js?v=5"></script>
     <script>
         let token = localStorage.getItem('dashboard_token');
         const API = window.location.origin;
         // Make token available globally
         window.dashboardToken = token;
+        
+        // MetaMask connection state
+        let connectedWallet = null;
+        let myNFTs = [];
+        
+        // BlockDAG Awakening Testnet configuration
+        const BLOCKDAG_CHAIN_ID = '0x411'; // 1043 in hex
+        const BLOCKDAG_RPC_URL = 'https://rpc.awakening.bdagscan.com';
+        const BLOCKDAG_CHAIN_NAME = 'BlockDAG Awakening Testnet';
+        const BLOCKDAG_NATIVE_CURRENCY = {
+            name: 'BDAG',
+            symbol: 'BDAG',
+            decimals: 18
+        };
+        const BLOCKDAG_BLOCK_EXPLORER = 'https://awakening.bdagscan.com';
 
         // Setup event listeners
         function setupEventListeners() {
             document.getElementById('refreshBtn')?.addEventListener('click', () => loadDashboard());
+            document.getElementById('importNFTsBtn')?.addEventListener('click', showImportNFTs);
             document.getElementById('addImageBtn')?.addEventListener('click', showAddImage);
             document.getElementById('manualMintBtn')?.addEventListener('click', showMint);
             document.getElementById('apiKeysBtn')?.addEventListener('click', showApiKeys);
@@ -458,6 +520,13 @@
             document.getElementById('closeApiKeyDetailsModal')?.addEventListener('click', closeApiKeyDetails);
             document.getElementById('copyApiKeyBtn')?.addEventListener('click', () => copyToClipboard('displayApiKey'));
             document.getElementById('copyApiSecretBtn')?.addEventListener('click', () => copyToClipboard('displayApiSecret'));
+            
+            // Import NFTs listeners
+            document.getElementById('closeImportNFTsModal')?.addEventListener('click', closeImportNFTs);
+            document.getElementById('connectMetaMaskBtn')?.addEventListener('click', connectMetaMask);
+            document.getElementById('disconnectWalletBtn')?.addEventListener('click', disconnectMetaMask);
+            document.getElementById('fetchMyNFTsBtn')?.addEventListener('click', fetchMyNFTs);
+            document.getElementById('importAllNFTsBtn')?.addEventListener('click', importAllNFTsToMetaMask);
         }
 
         // Init
@@ -487,7 +556,7 @@
                 });
                 const data = await res.json();
                 console.log('Login response:', res.status, data);
-                if (res.ok && data.token) {
+                if (res.ok && data.success && data.token) {
                     token = data.token;
                     localStorage.setItem('dashboard_token', token);
                     console.log('Login successful, token saved:', token.substring(0, 20) + '...');
@@ -499,7 +568,7 @@
                         loadDashboard();
                     }, 200);
                 } else {
-                    error.textContent = data.error || 'Login failed';
+                    error.textContent = data.error || data.message || 'Login failed';
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Login';
                 }
@@ -523,17 +592,26 @@
             console.log('Showing dashboard...');
             const loginScreen = document.getElementById('loginScreen');
             const dashboard = document.getElementById('dashboard');
-            if (loginScreen) {
-                loginScreen.classList.add('hidden');
-                loginScreen.style.display = 'none';
+            
+            if (!loginScreen || !dashboard) {
+                console.error('Missing elements:', { loginScreen: !!loginScreen, dashboard: !!dashboard });
+                return;
             }
-            if (dashboard) {
-                dashboard.classList.remove('hidden');
-                dashboard.style.display = 'block';
-                console.log('Dashboard should be visible now');
-            } else {
-                console.error('Dashboard element not found!');
-            }
+            
+            // Hide login screen
+            loginScreen.classList.add('hidden');
+            loginScreen.style.display = 'none';
+            
+            // Show dashboard
+            dashboard.classList.remove('hidden');
+            dashboard.style.display = 'block';
+            
+            console.log('Dashboard visibility updated:', {
+                loginScreenHidden: loginScreen.classList.contains('hidden'),
+                dashboardHidden: dashboard.classList.contains('hidden'),
+                loginScreenDisplay: window.getComputedStyle(loginScreen).display,
+                dashboardDisplay: window.getComputedStyle(dashboard).display
+            });
         }
 
         // API
@@ -900,6 +978,349 @@
 
         function closeApiKeyDetails() {
             document.getElementById('apiKeyDetailsModal').classList.add('hidden');
+        }
+
+        // Import NFTs Functions
+        function showImportNFTs() {
+            document.getElementById('importNFTsModal').classList.remove('hidden');
+            resetImportNFTsModal();
+        }
+
+        function closeImportNFTs() {
+            document.getElementById('importNFTsModal').classList.add('hidden');
+            resetImportNFTsModal();
+        }
+
+        function resetImportNFTsModal() {
+            connectedWallet = null;
+            myNFTs = [];
+            document.getElementById('importNFTsStatus').style.display = 'none';
+            document.getElementById('importNFTsStatus').textContent = '';
+            document.getElementById('connectedWallet').style.display = 'none';
+            document.getElementById('importNFTsFetchStep').style.display = 'none';
+            document.getElementById('importNFTsList').style.display = 'none';
+            document.getElementById('nftsListContainer').innerHTML = '';
+        }
+
+        async function switchToBlockDAGNetwork() {
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_switchEthereumChain',
+                    params: [{ chainId: BLOCKDAG_CHAIN_ID }],
+                });
+                return true;
+            } catch (switchError) {
+                // This error code indicates that the chain has not been added to MetaMask
+                if (switchError.code === 4902) {
+                    try {
+                        await window.ethereum.request({
+                            method: 'wallet_addEthereumChain',
+                            params: [{
+                                chainId: BLOCKDAG_CHAIN_ID,
+                                chainName: BLOCKDAG_CHAIN_NAME,
+                                nativeCurrency: BLOCKDAG_NATIVE_CURRENCY,
+                                rpcUrls: [BLOCKDAG_RPC_URL],
+                                blockExplorerUrls: [BLOCKDAG_BLOCK_EXPLORER]
+                            }],
+                        });
+                        return true;
+                    } catch (addError) {
+                        console.error('Error adding BlockDAG network:', addError);
+                        throw addError;
+                    }
+                } else {
+                    throw switchError;
+                }
+            }
+        }
+
+        async function connectMetaMask() {
+            const statusEl = document.getElementById('importNFTsStatus');
+            const connectBtn = document.getElementById('connectMetaMaskBtn');
+            
+            console.log('connectMetaMask called');
+            console.log('window.ethereum:', typeof window.ethereum !== 'undefined' ? 'exists' : 'undefined');
+            
+            if (typeof window.ethereum === 'undefined') {
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                statusEl.textContent = 'MetaMask is not installed. Please install MetaMask extension to continue.';
+                console.error('MetaMask not found');
+                return;
+            }
+
+            try {
+                connectBtn.disabled = true;
+                connectBtn.textContent = 'Connecting...';
+                statusEl.style.display = 'block';
+                statusEl.className = 'status info';
+                statusEl.textContent = 'Requesting connection to MetaMask...';
+                console.log('Requesting MetaMask connection...');
+
+                // Request account access
+                const accounts = await window.ethereum.request({
+                    method: 'eth_requestAccounts'
+                });
+
+                console.log('MetaMask accounts:', accounts);
+
+                if (accounts && accounts.length > 0) {
+                    connectedWallet = accounts[0];
+                    console.log('Connected wallet:', connectedWallet);
+                    
+                    // Check current chain and switch if needed
+                    const currentChainId = await window.ethereum.request({
+                        method: 'eth_chainId'
+                    });
+                    console.log('Current chain ID:', currentChainId);
+                    
+                    if (currentChainId !== BLOCKDAG_CHAIN_ID) {
+                        statusEl.textContent = 'Switching to BlockDAG Awakening Testnet...';
+                        console.log('Switching to BlockDAG network...');
+                        await switchToBlockDAGNetwork();
+                        statusEl.textContent = '✅ Switched to BlockDAG network!';
+                    }
+                    
+                    document.getElementById('walletAddressDisplay').textContent = 
+                        `${connectedWallet.substring(0, 6)}...${connectedWallet.substring(connectedWallet.length - 4)}`;
+                    document.getElementById('connectedWallet').style.display = 'block';
+                    document.getElementById('importNFTsFetchStep').style.display = 'block';
+                    connectBtn.textContent = '✅ Connected';
+                    connectBtn.disabled = true;
+                    statusEl.style.display = 'block';
+                    statusEl.className = 'status success';
+                    statusEl.textContent = '✅ Wallet connected and network switched!';
+                } else {
+                    throw new Error('No accounts found');
+                }
+            } catch (error) {
+                console.error('MetaMask connection error:', error);
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                
+                if (error.code === 4001) {
+                    statusEl.textContent = 'Connection rejected. Please approve the connection in MetaMask.';
+                } else if (error.code === -32002) {
+                    statusEl.textContent = 'Connection request already pending. Please check MetaMask.';
+                } else {
+                    statusEl.textContent = `Connection failed: ${error.message || 'Unknown error'}`;
+                }
+                
+                connectBtn.disabled = false;
+                connectBtn.textContent = '🔗 Connect MetaMask';
+            }
+        }
+
+        async function disconnectMetaMask() {
+            connectedWallet = null;
+            document.getElementById('connectedWallet').style.display = 'none';
+            document.getElementById('importNFTsFetchStep').style.display = 'none';
+            document.getElementById('importNFTsList').style.display = 'none';
+            document.getElementById('connectMetaMaskBtn').disabled = false;
+            document.getElementById('connectMetaMaskBtn').textContent = '🔗 Connect MetaMask';
+            resetImportNFTsModal();
+        }
+
+        async function fetchMyNFTs() {
+            const statusEl = document.getElementById('importNFTsStatus');
+            const fetchBtn = document.getElementById('fetchMyNFTsBtn');
+            const listContainer = document.getElementById('nftsListContainer');
+
+            if (!connectedWallet) {
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                statusEl.textContent = 'Please connect your wallet first.';
+                return;
+            }
+
+            try {
+                fetchBtn.disabled = true;
+                fetchBtn.textContent = 'Fetching...';
+                statusEl.style.display = 'block';
+                statusEl.className = 'status info';
+                statusEl.textContent = 'Fetching your NFTs...';
+
+                // Fetch NFTs from backend API
+                const response = await fetch(`${API}/api/nfts/${connectedWallet}`);
+                const data = await response.json();
+
+                if (data.success && data.nfts && data.nfts.length > 0) {
+                    myNFTs = data.nfts;
+                    // Store contract address globally for import functions
+                    window.contractAddress = data.contractAddress || data.contract;
+                    
+                    // Display NFTs
+                    listContainer.innerHTML = myNFTs.map((nft, index) => `
+                        <div style="padding: 1rem; background: #0f172a; border-radius: 8px; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 1rem;">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; color: #f1f5f9; margin-bottom: 0.25rem;">
+                                    Token #${nft.tokenId}
+                                </div>
+                                <div style="font-size: 0.875rem; color: #cbd5e1;">
+                                    Type: ${nft.type || 'Unknown'}
+                                </div>
+                                ${nft.name ? `<div style="font-size: 0.875rem; color: #cbd5e1;">${nft.name}</div>` : ''}
+                            </div>
+                            <button class="btn btn-secondary" onclick="importSingleNFT(${index})" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                                ➕ Import
+                            </button>
+                        </div>
+                    `).join('');
+
+                    document.getElementById('importNFTsList').style.display = 'block';
+                    statusEl.className = 'status success';
+                    statusEl.textContent = `Found ${myNFTs.length} NFT${myNFTs.length !== 1 ? 's' : ''}!`;
+                } else {
+                    statusEl.className = 'status info';
+                    statusEl.textContent = 'No NFTs found for this wallet address.';
+                    listContainer.innerHTML = '<div class="empty">No NFTs found</div>';
+                }
+            } catch (error) {
+                statusEl.className = 'status error';
+                statusEl.textContent = `Error fetching NFTs: ${error.message}`;
+            } finally {
+                fetchBtn.disabled = false;
+                fetchBtn.textContent = '📥 Fetch My NFTs';
+            }
+        }
+
+        async function importSingleNFT(index) {
+            const nft = myNFTs[index];
+            if (!nft) {
+                console.error('NFT not found at index:', index);
+                return;
+            }
+            
+            if (!window.ethereum) {
+                const statusEl = document.getElementById('importNFTsStatus');
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                statusEl.textContent = 'MetaMask is not available. Please connect MetaMask first.';
+                return;
+            }
+
+            const contractAddress = nft.contractAddress || window.contractAddress;
+            if (!contractAddress) {
+                const statusEl = document.getElementById('importNFTsStatus');
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                statusEl.textContent = 'Contract address not found. Please fetch NFTs again.';
+                return;
+            }
+
+            console.log('Importing NFT:', { tokenId: nft.tokenId, contractAddress });
+
+            try {
+                const result = await window.ethereum.request({
+                    method: 'wallet_watchAsset',
+                    params: {
+                        type: 'ERC721',
+                        options: {
+                            address: contractAddress,
+                            tokenId: nft.tokenId.toString()
+                        }
+                    }
+                });
+                
+                console.log('Import result:', result);
+                const statusEl = document.getElementById('importNFTsStatus');
+                statusEl.style.display = 'block';
+                statusEl.className = 'status success';
+                statusEl.textContent = `✅ NFT #${nft.tokenId} imported successfully!`;
+            } catch (error) {
+                console.error('Import error:', error);
+                const statusEl = document.getElementById('importNFTsStatus');
+                statusEl.style.display = 'block';
+                statusEl.className = 'status error';
+                
+                if (error.code === 4001) {
+                    statusEl.textContent = `Import rejected for NFT #${nft.tokenId}`;
+                } else if (error.code === -32002) {
+                    statusEl.textContent = `Network mismatch! Please switch MetaMask to BlockDAG Awakening Testnet (Chain ID: 1043). Click "Connect MetaMask" again to auto-switch.`;
+                } else {
+                    statusEl.textContent = `Failed to import NFT #${nft.tokenId}: ${error.message || 'Unknown error'}`;
+                }
+            }
+        }
+
+        async function importAllNFTsToMetaMask() {
+            if (!myNFTs || myNFTs.length === 0 || !window.ethereum) {
+                return;
+            }
+
+            const statusEl = document.getElementById('importNFTsStatus');
+            const importBtn = document.getElementById('importAllNFTsBtn');
+            
+            try {
+                importBtn.disabled = true;
+                importBtn.textContent = 'Importing...';
+                statusEl.style.display = 'block';
+                statusEl.className = 'status info';
+                statusEl.textContent = `Importing ${myNFTs.length} NFT${myNFTs.length !== 1 ? 's' : ''}...`;
+
+                let successCount = 0;
+                let failCount = 0;
+
+                for (const nft of myNFTs) {
+                    try {
+                        // Check if we're on the correct network before importing
+                        const currentChainId = await window.ethereum.request({
+                            method: 'eth_chainId'
+                        });
+                        
+                        if (currentChainId !== BLOCKDAG_CHAIN_ID) {
+                            console.log('Switching network before importing NFT #' + nft.tokenId);
+                            await switchToBlockDAGNetwork();
+                        }
+                        
+                        await window.ethereum.request({
+                            method: 'wallet_watchAsset',
+                            params: {
+                                type: 'ERC721',
+                                options: {
+                                    address: nft.contractAddress || window.contractAddress,
+                                    tokenId: nft.tokenId.toString()
+                                }
+                            }
+                        });
+                        successCount++;
+                    } catch (error) {
+                        failCount++;
+                        console.error(`Failed to import NFT #${nft.tokenId}:`, error);
+                        
+                        // If it's a network error, try switching once
+                        if (error.code === -32002 && failCount === 1) {
+                            try {
+                                await switchToBlockDAGNetwork();
+                                // Retry the import
+                                await window.ethereum.request({
+                                    method: 'wallet_watchAsset',
+                                    params: {
+                                        type: 'ERC721',
+                                        options: {
+                                            address: nft.contractAddress || window.contractAddress,
+                                            tokenId: nft.tokenId.toString()
+                                        }
+                                    }
+                                });
+                                successCount++;
+                                failCount--;
+                            } catch (retryError) {
+                                console.error(`Retry failed for NFT #${nft.tokenId}:`, retryError);
+                            }
+                        }
+                    }
+                }
+
+                statusEl.className = 'status success';
+                statusEl.textContent = `✅ Imported ${successCount} NFT${successCount !== 1 ? 's' : ''}${failCount > 0 ? ` (${failCount} failed)` : ''}`;
+            } catch (error) {
+                statusEl.className = 'status error';
+                statusEl.textContent = `Error during import: ${error.message}`;
+            } finally {
+                importBtn.disabled = false;
+                importBtn.textContent = '➕ Import All to MetaMask';
+            }
         }
 
         async function toggleApiKey(id, activate) {

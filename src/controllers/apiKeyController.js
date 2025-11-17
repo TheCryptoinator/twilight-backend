@@ -1,4 +1,5 @@
 import { ApiKey } from '../models/ApiKey.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Get all API keys (dashboard)
@@ -15,7 +16,7 @@ export async function getAllApiKeys(req, res) {
 
     res.json({ apiKeys: safeKeys });
   } catch (error) {
-    console.error('Get API keys error:', error);
+    logger.error('Get API keys error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -33,7 +34,8 @@ export async function createApiKey(req, res) {
 
     if (!keyName) {
       return res.status(400).json({
-        error: 'Missing required field: keyName'
+        error: 'Validation Error',
+        message: 'Missing required field: keyName'
       });
     }
 
@@ -58,7 +60,7 @@ export async function createApiKey(req, res) {
       warning: 'Save the API secret now - it will not be shown again!'
     });
   } catch (error) {
-    console.error('Create API key error:', error);
+    logger.error('Create API key error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -84,7 +86,7 @@ export async function updateApiKey(req, res) {
       }
     });
   } catch (error) {
-    console.error('Update API key error:', error);
+    logger.error('Update API key error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -102,7 +104,8 @@ export async function deleteApiKey(req, res) {
 
     if (!deleted) {
       return res.status(404).json({
-        error: 'API key not found'
+        error: 'Not Found',
+        message: 'API key not found'
       });
     }
 
@@ -110,7 +113,7 @@ export async function deleteApiKey(req, res) {
       message: 'API key deleted successfully'
     });
   } catch (error) {
-    console.error('Delete API key error:', error);
+    logger.error('Delete API key error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message

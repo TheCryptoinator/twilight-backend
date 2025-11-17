@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { logger } from '../utils/logger.js';
 
 /**
  * Simple authentication middleware for dashboard
@@ -10,7 +11,7 @@ export function authenticateDashboard(req, res, next) {
   const token = req.headers['x-auth-token'] || req.headers['X-Auth-Token'] || req.query.token;
 
   if (!token) {
-    console.log('Auth failed: No token found. Headers:', Object.keys(req.headers));
+    logger.warn('Auth failed: No token found', { headers: Object.keys(req.headers) });
     return res.status(401).json({
       error: 'Authentication required',
       message: 'Please provide an authentication token'
@@ -25,7 +26,7 @@ export function authenticateDashboard(req, res, next) {
     req.user = decoded;
     next();
   } catch (error) {
-    console.log('Auth failed: Invalid token. Error:', error.message);
+    logger.warn('Auth failed: Invalid token', { error: error.message });
     return res.status(401).json({
       error: 'Invalid token',
       message: 'Authentication token is invalid or expired'

@@ -3,6 +3,7 @@ import { ImageBank } from '../models/ImageBank.js';
 import { getBlockchainService } from '../services/blockchain.js';
 import { getIPFSService } from '../services/ipfs.js';
 import { validateWalletAddress } from '../middleware/security.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Webhook endpoint - Receive NFT order from external app
@@ -15,21 +16,24 @@ export async function mintWebhook(req, res) {
     // Validate required fields
     if (!user_email || !wallet_address || !nft_type) {
       return res.status(400).json({
-        error: 'Missing required fields: user_email, wallet_address, nft_type'
+        error: 'Validation Error',
+        message: 'Missing required fields: user_email, wallet_address, nft_type'
       });
     }
 
     // Validate wallet address
     if (!validateWalletAddress(wallet_address)) {
       return res.status(400).json({
-        error: 'Invalid wallet address format'
+        error: 'Validation Error',
+        message: 'Invalid wallet address format'
       });
     }
 
     // Validate NFT type
     if (!['common', 'rare', 'soulbound'].includes(nft_type)) {
       return res.status(400).json({
-        error: 'Invalid nft_type. Must be: common, rare, or soulbound'
+        error: 'Validation Error',
+        message: 'Invalid nft_type. Must be: common, rare, or soulbound'
       });
     }
 
@@ -39,7 +43,8 @@ export async function mintWebhook(req, res) {
       imageBankItem = await ImageBank.findById(image_id);
       if (!imageBankItem) {
         return res.status(404).json({
-          error: 'Image not found in image bank'
+          error: 'Not Found',
+          message: 'Image not found in image bank'
         });
       }
     } else {
@@ -47,7 +52,8 @@ export async function mintWebhook(req, res) {
       const images = await ImageBank.findByType(nft_type);
       if (images.length === 0) {
         return res.status(404).json({
-          error: `No images found for type: ${nft_type}`
+          error: 'Not Found',
+          message: `No images found for type: ${nft_type}`
         });
       }
       imageBankItem = images[Math.floor(Math.random() * images.length)];
@@ -72,7 +78,7 @@ export async function mintWebhook(req, res) {
       nft_type: winner.nft_type
     });
   } catch (error) {
-    console.error('Mint webhook error:', error);
+    logger.error('Mint webhook error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -101,12 +107,13 @@ export async function manualMint(req, res) {
     }
 
     // Get image from image bank
-    const imageBankItem = await ImageBank.findById(image_id);
-    if (!imageBankItem) {
-      return res.status(404).json({
-        error: 'Image not found in image bank'
-      });
-    }
+      const imageBankItem = await ImageBank.findById(image_id);
+      if (!imageBankItem) {
+        return res.status(404).json({
+          error: 'Not Found',
+          message: 'Image not found in image bank'
+        });
+      }
 
     // For manual mint, we don't need database - process directly
     // Create a minimal winner object for processing
@@ -121,7 +128,7 @@ export async function manualMint(req, res) {
 
     // Process minting asynchronously (without database tracking)
     processMintAsyncManual(winner, imageBankItem, req.io).catch(err => {
-      console.error('Manual mint processing error:', err);
+      logger.error('Manual mint processing error', err);
     });
 
     res.status(202).json({
@@ -131,7 +138,7 @@ export async function manualMint(req, res) {
       nft_type
     });
   } catch (error) {
-    console.error('Manual mint error:', error);
+    logger.error('Manual mint error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -151,7 +158,8 @@ export async function getMintStatus(req, res) {
 
     if (!winner) {
       return res.status(404).json({
-        error: 'Winner not found'
+        error: 'Not Found',
+        message: 'Winner not found'
       });
     }
 
@@ -165,7 +173,7 @@ export async function getMintStatus(req, res) {
       error_message: winner.error_message
     });
   } catch (error) {
-    console.error('Get mint status error:', error);
+    logger.error('Get mint status error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -178,17 +186,17 @@ export async function getMintStatus(req, res) {
  */
 async function processMintAsyncManual(winner, imageBankItem, io) {
   try {
-    console.log(`🚀 Starting manual mint for ${winner.wallet_address}...`);
+    logger.info('Starting manual mint', { wallet_address: winner.wallet_address });
 
     // Upload image to IPFS (use image_url which now points to local file)
     const ipfsService = getIPFSService();
-    console.log(`📤 Uploading image to IPFS: ${imageBankItem.image_url}`);
+    logger.info('Uploading image to IPFS', { image_url: imageBankItem.image_url });
     const imageUpload = await ipfsService.uploadImage(imageBankItem.image_url);
 
     if (!imageUpload.success) {
       throw new Error(`IPFS image upload failed: ${imageUpload.error}`);
     }
-    console.log(`✅ Image uploaded to IPFS: ${imageUpload.ipfsUrl}`);
+    logger.info('Image uploaded to IPFS', { ipfsUrl: imageUpload.ipfsUrl });
 
     // Create metadata
     const metadata = {
@@ -208,13 +216,13 @@ async function processMintAsyncManual(winner, imageBankItem, io) {
     };
 
     // Upload metadata to IPFS
-    console.log(`📤 Uploading metadata to IPFS...`);
+    logger.info('Uploading metadata to IPFS');
     const metadataUpload = await ipfsService.uploadMetadata(metadata);
 
     if (!metadataUpload.success) {
       throw new Error(`IPFS metadata upload failed: ${metadataUpload.error}`);
     }
-    console.log(`✅ Metadata uploaded to IPFS: ${metadataUpload.ipfsUrl}`);
+    logger.info('Metadata uploaded to IPFS', { ipfsUrl: metadataUpload.ipfsUrl });
 
     // Mint NFT via blockchain
     const blockchainService = getBlockchainService();
@@ -224,7 +232,7 @@ async function processMintAsyncManual(winner, imageBankItem, io) {
       'soulbound': 0
     };
 
-    console.log(`⛓️  Minting NFT on blockchain...`);
+    logger.info('Minting NFT on blockchain', { wallet_address: winner.wallet_address, nft_type: winner.nft_type });
     const mintResult = await blockchainService.mintNFT(
       winner.wallet_address,
       metadataUpload.ipfsUrl,
@@ -235,10 +243,11 @@ async function processMintAsyncManual(winner, imageBankItem, io) {
       // Generate BlockDAG explorer URL
       const explorerUrl = `${process.env.BLOCKDAG_EXPLORER_URL || 'https://awakening.bdagscan.com'}/tx/${mintResult.transactionId}`;
 
-      console.log(`✅ NFT minted successfully!`);
-      console.log(`   NFT ID: ${mintResult.nftId}`);
-      console.log(`   Transaction: ${mintResult.transactionId}`);
-      console.log(`   Explorer: ${explorerUrl}`);
+      logger.info('NFT minted successfully', {
+        nftId: mintResult.nftId,
+        transactionId: mintResult.transactionId,
+        explorerUrl
+      });
 
       // Emit WebSocket event
       if (io) {
@@ -250,7 +259,7 @@ async function processMintAsyncManual(winner, imageBankItem, io) {
         });
       }
     } else {
-      console.error(`❌ Minting failed: ${mintResult.error}`);
+      logger.error('Minting failed', { error: mintResult.error, wallet_address: winner.wallet_address });
       
       // Emit WebSocket event
       if (io) {
@@ -262,7 +271,7 @@ async function processMintAsyncManual(winner, imageBankItem, io) {
       throw new Error(mintResult.error);
     }
   } catch (error) {
-    console.error('❌ Manual mint processing error:', error);
+    logger.error('Manual mint processing error', error);
     
     // Emit WebSocket event
     if (io) {
@@ -367,7 +376,7 @@ async function processMintAsync(winner, imageBankItem, io) {
       }
     }
   } catch (error) {
-    console.error('Async mint processing error:', error);
+    logger.error('Async mint processing error', error);
     
     // Update winner record with error
     await Winner.update(winner.id, {

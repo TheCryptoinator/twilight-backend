@@ -2,6 +2,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
+import { logger } from '../utils/logger.js';
+import { getIPFSService } from '../services/ipfs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,8 +44,9 @@ export class ImageBank {
   /**
    * Create a new image entry
    * @param {Object} params - { image_name, image_type, description, metadata, filename }
+   * @param {boolean} useIPFS - Whether to store metadata in IPFS (default: false for backward compatibility)
    */
-  static async create({ image_name, image_type, description, metadata, filename }) {
+  static async create({ image_name, image_type, description, metadata, filename }, useIPFS = false) {
     await ensureDirectories();
 
     const id = uuidv4();
@@ -59,6 +62,22 @@ export class ImageBank {
       updated_at: new Date().toISOString()
     };
 
+    // If IPFS is enabled, upload metadata to IPFS
+    if (useIPFS) {
+      try {
+        const ipfsService = getIPFSService();
+        const ipfsResult = await ipfsService.uploadJSON(imageData);
+        if (ipfsResult.success) {
+          imageData.ipfs_hash = ipfsResult.ipfsHash;
+          imageData.ipfs_url = ipfsResult.ipfsUrl;
+          logger.info('Image metadata uploaded to IPFS', { id, ipfsHash: ipfsResult.ipfsHash });
+        }
+      } catch (error) {
+        logger.warn('Failed to upload metadata to IPFS, falling back to filesystem', { error: error.message });
+      }
+    }
+
+    // Always save to filesystem for backward compatibility and local access
     const allMetadata = await loadMetadata();
     allMetadata.push(imageData);
     await saveMetadata(allMetadata);
@@ -114,7 +133,7 @@ export class ImageBank {
     try {
       await fs.unlink(filePath);
     } catch (error) {
-      console.error(`Failed to delete file ${filePath}:`, error);
+      logger.error('Failed to delete file', error, { filePath });
     }
 
     // Remove from metadata

@@ -1,4 +1,5 @@
 import { ApiKey } from '../models/ApiKey.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Middleware to authenticate API key requests
@@ -26,7 +27,22 @@ export async function authenticateApiKey(req, res, next) {
     }
 
     // Check IP restrictions
-    const clientIp = req.ip || req.connection.remoteAddress || req.headers['x-forwarded-for']?.split(',')[0];
+    // Properly extract IP address, handling proxies
+    const forwardedFor = req.headers['x-forwarded-for'];
+    const realIp = req.headers['x-real-ip'];
+    const clientIp = req.ip || 
+                     (forwardedFor ? forwardedFor.split(',')[0].trim() : null) ||
+                     realIp ||
+                     req.connection?.remoteAddress ||
+                     req.socket?.remoteAddress;
+    
+    if (!clientIp) {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'Unable to determine client IP address'
+      });
+    }
+    
     if (!ApiKey.isIpAllowed(keyRecord, clientIp)) {
       return res.status(403).json({
         error: 'Forbidden',
@@ -38,7 +54,7 @@ export async function authenticateApiKey(req, res, next) {
     req.apiKey = keyRecord;
     next();
   } catch (error) {
-    console.error('API key authentication error:', error);
+    logger.error('API key authentication error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: 'Authentication failed'

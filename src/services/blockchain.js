@@ -1,5 +1,7 @@
 import { ethers } from 'ethers';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger.js';
+import { retryWithBackoff } from '../utils/retry.js';
 
 dotenv.config();
 
@@ -59,20 +61,41 @@ export class BlockchainService {
     try {
       const nftType = this.getNFTType(prizeType);
       
-      // Call smart contract mint function
-      const tx = await this.contract.mintNFT(
-        recipientAddress,
-        metadataURI,
+      logger.info('Initiating NFT mint', {
+        recipient: recipientAddress,
         nftType,
-        { gasLimit: 500000 } // Adjust based on contract requirements
+        metadataURI: metadataURI.substring(0, 50) + '...'
+      });
+      
+      // Call smart contract mint function with retry logic
+      const tx = await retryWithBackoff(
+        () => this.contract.mintNFT(
+          recipientAddress,
+          metadataURI,
+          nftType,
+          { gasLimit: 500000 } // Adjust based on contract requirements
+        ),
+        'Blockchain mint transaction'
       );
 
-      // Wait for transaction confirmation
-      const receipt = await tx.wait();
+      logger.info('Transaction sent, waiting for confirmation', {
+        txHash: tx.hash
+      });
+
+      // Wait for transaction confirmation with retry
+      const receipt = await retryWithBackoff(
+        () => tx.wait(),
+        'Transaction confirmation'
+      );
       
       // Extract NFT ID from transaction receipt
-      // This depends on your contract implementation
       const nftId = await this.extractNFTIdFromReceipt(receipt);
+
+      logger.info('NFT minted successfully', {
+        nftId: nftId.toString(),
+        txHash: receipt.hash,
+        blockNumber: receipt.blockNumber
+      });
 
       return {
         success: true,
@@ -81,10 +104,14 @@ export class BlockchainService {
         blockNumber: receipt.blockNumber
       };
     } catch (error) {
-      console.error('Minting error:', error);
+      logger.error('Minting error', error, {
+        recipient: recipientAddress,
+        prizeType
+      });
       return {
         success: false,
-        error: error.message || 'Unknown minting error'
+        error: error.message || 'Unknown minting error',
+        code: error.code
       };
     }
   }

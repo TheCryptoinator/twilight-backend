@@ -3,6 +3,7 @@ import { ImageBank } from '../models/ImageBank.js';
 import { getBlockchainService } from '../services/blockchain.js';
 import { getIPFSService } from '../services/ipfs.js';
 import { validateWalletAddress } from '../middleware/security.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * Order NFT endpoint - For external apps using API keys
@@ -23,7 +24,8 @@ export async function orderNFT(req, res) {
     // Validate required fields
     if (!user_email || !wallet_address || !nft_type) {
       return res.status(400).json({
-        error: 'Missing required fields',
+        error: 'Validation Error',
+        message: 'Missing required fields',
         required: ['user_email', 'wallet_address', 'nft_type'],
         received: Object.keys(req.body)
       });
@@ -32,7 +34,8 @@ export async function orderNFT(req, res) {
     // Validate wallet address
     if (!validateWalletAddress(wallet_address)) {
       return res.status(400).json({
-        error: 'Invalid wallet address format',
+        error: 'Validation Error',
+        message: 'Invalid wallet address format',
         wallet_address
       });
     }
@@ -40,7 +43,8 @@ export async function orderNFT(req, res) {
     // Validate NFT type
     if (!['common', 'rare', 'soulbound'].includes(nft_type)) {
       return res.status(400).json({
-        error: 'Invalid nft_type',
+        error: 'Validation Error',
+        message: 'Invalid nft_type',
         valid_types: ['common', 'rare', 'soulbound'],
         received: nft_type
       });
@@ -52,7 +56,8 @@ export async function orderNFT(req, res) {
       imageBankItem = await ImageBank.findById(image_id);
       if (!imageBankItem) {
         return res.status(404).json({
-          error: 'Image not found',
+          error: 'Not Found',
+          message: 'Image not found',
           image_id
         });
       }
@@ -61,7 +66,8 @@ export async function orderNFT(req, res) {
       const images = await ImageBank.findByType(nft_type);
       if (images.length === 0) {
         return res.status(404).json({
-          error: `No images available for type: ${nft_type}`,
+          error: 'Not Found',
+          message: `No images available for type: ${nft_type}`,
           suggestion: 'Add images to the image bank first'
         });
       }
@@ -80,7 +86,7 @@ export async function orderNFT(req, res) {
     // Process minting asynchronously
     const io = req.app.get('io');
     processMintAsync(winner, imageBankItem, io).catch(err => {
-      console.error('Order processing error:', err);
+      logger.error('Order processing error', err);
     });
 
     // Return order confirmation
@@ -101,7 +107,7 @@ export async function orderNFT(req, res) {
       status_endpoint: `/api/mint/status/${winner.id}`
     });
   } catch (error) {
-    console.error('Order NFT error:', error);
+    logger.error('Order NFT error', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error.message
@@ -185,7 +191,7 @@ async function processMintAsync(winner, imageBankItem, io) {
       throw new Error(mintResult.error || 'Minting failed');
     }
   } catch (error) {
-    console.error('Mint processing error:', error);
+    logger.error('Mint processing error', error);
     await Winner.update(winner.id, {
       status: 'failed',
       error_message: error.message

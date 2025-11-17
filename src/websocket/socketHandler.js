@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { logger } from '../utils/logger.js';
 
 /**
  * Initialize WebSocket server for real-time minting updates
@@ -12,22 +13,22 @@ export function initializeWebSocket(server) {
   });
 
   io.on('connection', (socket) => {
-    console.log(`Client connected: ${socket.id}`);
+    logger.info('WebSocket client connected', { socketId: socket.id });
 
     // Join room for specific mint_id
     socket.on('subscribe', (mintId) => {
       socket.join(`mint:${mintId}`);
-      console.log(`Client ${socket.id} subscribed to mint:${mintId}`);
+      logger.info('Client subscribed to mint', { socketId: socket.id, mintId });
     });
 
     // Leave room
     socket.on('unsubscribe', (mintId) => {
       socket.leave(`mint:${mintId}`);
-      console.log(`Client ${socket.id} unsubscribed from mint:${mintId}`);
+      logger.info('Client unsubscribed from mint', { socketId: socket.id, mintId });
     });
 
     socket.on('disconnect', () => {
-      console.log(`Client disconnected: ${socket.id}`);
+      logger.info('WebSocket client disconnected', { socketId: socket.id });
     });
   });
 
