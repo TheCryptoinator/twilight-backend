@@ -125,19 +125,28 @@ async function processMintAsync(winner, imageBankItem, io) {
     // Update status to minting
     await Winner.update(winner.id, { status: 'minting' });
 
-    // Upload image to IPFS
+    // Upload image to IPFS (optional - use local URL if IPFS fails)
     const ipfsService = getIPFSService();
+    let imageUrl;
+    let ipfsHash = null;
+    
     const imageUpload = await ipfsService.uploadImage(imageBankItem.image_url);
-
-    if (!imageUpload.success) {
-      throw new Error(`IPFS image upload failed: ${imageUpload.error}`);
+    if (imageUpload.success) {
+      imageUrl = imageUpload.ipfsUrl;
+      ipfsHash = imageUpload.ipfsHash;
+      logger.info('Image uploaded to IPFS', { ipfsUrl: imageUrl });
+    } else {
+      // IPFS failed - use local image URL as fallback
+      logger.warn('IPFS image upload failed, using local URL', { error: imageUpload.error });
+      const baseUrl = process.env.BACKEND_URL || process.env.API_BASE_URL || 'http://localhost:3000';
+      imageUrl = `${baseUrl}${imageBankItem.image_url}`;
     }
 
     // Create metadata
     const metadata = {
       name: imageBankItem.image_name || `NFT #${winner.id}`,
       description: imageBankItem.description || `A ${winner.nft_type} NFT`,
-      image: imageUpload.ipfsUrl,
+      image: imageUrl,
       attributes: [
         {
           trait_type: 'Type',
@@ -150,11 +159,20 @@ async function processMintAsync(winner, imageBankItem, io) {
       ]
     };
 
-    // Upload metadata to IPFS
+    // Upload metadata to IPFS (optional - use local URL if IPFS fails)
+    let metadataUrl;
+    let metadataIpfsHash = null;
+    
     const metadataUpload = await ipfsService.uploadMetadata(metadata);
-
-    if (!metadataUpload.success) {
-      throw new Error(`IPFS metadata upload failed: ${metadataUpload.error}`);
+    if (metadataUpload.success) {
+      metadataUrl = metadataUpload.ipfsUrl;
+      metadataIpfsHash = metadataUpload.ipfsHash;
+      logger.info('Metadata uploaded to IPFS', { ipfsUrl: metadataUrl });
+    } else {
+      // IPFS failed - use local metadata URL as fallback
+      logger.warn('IPFS metadata upload failed, using local URL', { error: metadataUpload.error });
+      const baseUrl = process.env.BACKEND_URL || process.env.API_BASE_URL || 'http://localhost:3000';
+      metadataUrl = `${baseUrl}/api/nfts/metadata/${winner.id}`;
     }
 
     // Mint NFT via blockchain
@@ -167,7 +185,7 @@ async function processMintAsync(winner, imageBankItem, io) {
 
     const mintResult = await blockchainService.mintNFT(
       winner.wallet_address,
-      metadataUpload.ipfsUrl,
+      metadataUrl,
       nftTypeMap[winner.nft_type]
     );
 
@@ -176,8 +194,8 @@ async function processMintAsync(winner, imageBankItem, io) {
         status: 'completed',
         nft_id: mintResult.nftId,
         transaction_hash: mintResult.transactionId,
-        ipfs_hash: metadataUpload.ipfsHash,
-        ipfs_metadata_url: metadataUpload.ipfsUrl,
+        ipfs_hash: metadataIpfsHash,
+        ipfs_metadata_url: metadataUrl,
         blockdag_explorer_url: `${process.env.BLOCKDAG_EXPLORER_URL || 'https://awakening.bdagscan.com'}/token/${process.env.SMART_CONTRACT_ADDRESS}/${mintResult.nftId}`
       });
 
