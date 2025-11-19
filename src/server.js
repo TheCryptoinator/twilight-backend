@@ -144,7 +144,7 @@ app.get('/favicon.ico', (req, res) => {
 });
 
 // API Routes
-app.use('/api', mintRoutes);
+app.use('/api/mint', mintRoutes);
 app.use('/api/nfts', nftRoutes);
 app.use('/api/order', orderRoutes);
 app.use('/api/dashboard/api-keys', apiKeyRoutes);
