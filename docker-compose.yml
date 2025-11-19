@@ -27,8 +27,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/nft_minting_db
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/nft_minting_db?sslmode=disable
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=nft_minting_db

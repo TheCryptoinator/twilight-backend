@@ -7,10 +7,17 @@ dotenv.config();
 const { Pool } = pg;
 
 // Production-ready connection pool configuration
+// Disable SSL for local Docker PostgreSQL connections
+const isLocalDocker = process.env.DATABASE_URL && (
+  process.env.DATABASE_URL.includes('localhost') || 
+  process.env.DATABASE_URL.includes('postgres:') || 
+  process.env.DATABASE_URL.includes('@postgres')
+);
+
 const poolConfig = process.env.DATABASE_URL 
   ? {
       connectionString: process.env.DATABASE_URL,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+      ssl: (process.env.NODE_ENV === 'production' && !isLocalDocker) ? { rejectUnauthorized: false } : false
     }
   : {
       host: process.env.DB_HOST || 'localhost',
