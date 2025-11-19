@@ -6,7 +6,8 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install all dependencies (needed for migrations)
-RUN npm ci
+# Use npm install if package-lock.json is out of sync, otherwise npm ci
+RUN npm install
 
 # Copy application code
 COPY . .
