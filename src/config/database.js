@@ -29,6 +29,8 @@ const poolConfig = process.env.DATABASE_URL
 
 const pool = new Pool({
   ...poolConfig,
+  // Explicitly disable SSL for local Docker connections
+  ssl: isLocalDocker ? false : poolConfig.ssl,
   max: parseInt(process.env.DB_POOL_MAX || '20'), // Maximum number of clients
   min: parseInt(process.env.DB_POOL_MIN || '5'),  // Minimum number of clients
   idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000'), // Close idle clients after 30s
