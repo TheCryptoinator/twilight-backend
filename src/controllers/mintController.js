@@ -60,11 +60,13 @@ export async function mintWebhook(req, res) {
     }
 
     // Create winner record
+    // Note: image_bank_id is set to null because ImageBank uses filesystem storage,
+    // not database storage. The image metadata is stored in the filesystem.
     const winner = await Winner.create({
       user_email,
       user_name,
       wallet_address,
-      image_bank_id: imageBankItem.id,
+      image_bank_id: null, // Filesystem-based images don't have DB IDs
       nft_type
     });
 
@@ -122,7 +124,7 @@ export async function manualMint(req, res) {
       user_email: `manual_${Date.now()}@manual.local`,
       user_name: 'Manual Mint',
       wallet_address,
-      image_bank_id: imageBankItem.id,
+      image_bank_id: null, // Filesystem-based images don't have DB IDs
       nft_type
     };
 

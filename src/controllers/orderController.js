@@ -75,11 +75,13 @@ export async function orderNFT(req, res) {
     }
 
     // Create winner record
+    // Note: image_bank_id is set to null because ImageBank uses filesystem storage,
+    // not database storage. The image metadata is stored in the filesystem.
     const winner = await Winner.create({
       user_email,
       user_name: user_name || user_email.split('@')[0],
       wallet_address,
-      image_bank_id: imageBankItem.id,
+      image_bank_id: null, // Filesystem-based images don't have DB IDs
       nft_type
     });
 
