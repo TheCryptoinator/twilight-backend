@@ -367,7 +367,7 @@ async function processMintAsync(winner, imageBankItem, io) {
 
     const mintResult = await blockchainService.mintNFT(
       winner.wallet_address,
-      metadataUpload.ipfsUrl,
+      metadataUrl,
       nftTypeMap[winner.nft_type]
     );
 
